@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace
 let cfg=JSON.parse(localStorage.getItem('frete-admin-cfg')||'null');
 let db=JSON.parse(localStorage.getItem('frete-admin-demo')||'null')||{users:[
  {id:'admin',nome:'Dono (Norte TV)',email:'dono@frete.stm',senha:'admin123',role:'admin',ativo:true,permissoes:{suporte:1,mensagens:1,aprovar:1,bloquear:1,financeiro:1}}],
- fretes:[],tickets:[],msgs:[],payouts:[],config:{taxa:20,ajuda:50,limite:100,area:'Santarém e região'}};
+ fretes:[],tickets:[],msgs:[],payouts:[],config:{taxa:20,ajuda:50,limite:100,multa:50,area:'Santarém e região'}};
 let me=null,aba='visao';
 const save=()=>localStorage.setItem('frete-admin-demo',JSON.stringify(db));
 const pode=p=>me&&(me.role==='admin'||(me.ativo&&me.permissoes&&me.permissoes[p]));
@@ -93,6 +93,7 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <label>Taxa da plataforma (% só do frete)<input id="cf-taxa" type="number" value="${db.config.taxa}"></label>
   <label>Ajuda para descarregar (R$/pessoa)<input id="cf-ajuda" type="number" value="${db.config.ajuda}"></label>
   <label>Limite de taxas a acertar que bloqueia (R$)<input id="cf-limite" type="number" value="${db.config.limite}"></label>
+  <label>Multa de cancelamento (% do frete, cliente e motorista)<input id="cf-multa" type="number" value="${db.config.multa??50}"></label>
   <label>Área de atendimento<input id="cf-area" value="${db.config.area}"></label>
   <button class="btn" onclick="salvarConfig()">Salvar</button></div>`}
 }
@@ -105,5 +106,5 @@ async function responder(id){let t=db.tickets.find(x=>x.id===id);t.resposta=$('r
 function novoColab(){let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
  db.users.push({id:'c'+Date.now(),nome:$('cn').value,email:$('ce').value.trim().toLowerCase(),senha:$('cs').value,role:'colaborador',ativo:true,permissoes:p});save();render();
  alert('Colaborador cadastrado. No servidor ligado, ele também precisa criar a conta com esse e-mail e o dono libera o papel colaborador.')}
-function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,area:$('cf-area').value};save();alert('Configurações salvas.')}
+function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multa:+$('cf-multa').value,area:$('cf-area').value};save();alert('Configurações salvas.')}
 </script></body></html>
