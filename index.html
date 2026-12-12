@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace
 let cfg=JSON.parse(localStorage.getItem('frete-admin-cfg')||'null');
 let db=JSON.parse(localStorage.getItem('frete-admin-demo')||'null')||{users:[
  {id:'admin',nome:'Dono (Norte TV)',email:'dono@frete.stm',senha:'admin123',role:'admin',ativo:true,permissoes:{suporte:1,mensagens:1,aprovar:1,bloquear:1,financeiro:1}}],
- fretes:[],tickets:[],msgs:[],payouts:[],config:{taxa:20,ajuda:50,limite:100,multaCliente:50,multaMotorista:30,area:'Santarém e região',corPrincipal:'#0A1C56'}};
+ fretes:[],tickets:[],msgs:[],payouts:[],config:{taxa:20,ajuda:50,limite:100,multaCliente:50,multaMotorista:30,area:'Santarém e região',corPrincipal:'#0A1C56',acrescimoCartao:5}};
 let me=null,aba='visao';
 const save=()=>localStorage.setItem('frete-admin-demo',JSON.stringify(db));
 const pode=p=>me&&(me.role==='admin'||(me.ativo&&me.permissoes&&me.permissoes[p]));
@@ -71,6 +71,8 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <div class="card"><b>${u.nome||''}</b> <span class="tag">${u.role}</span> ${u.aprovado?'<span class="tag">aprovado</span>':'<span class="tag">em análise</span>'} ${u.bloqueado?'<span class="tag">bloqueado</span>':''}
   <div class="mut">${u.email||''} · ${u.telefone||''} ${u.veiculo?'· '+u.veiculo+' · placa '+(u.placa||''):''} ${u.cnh?'· CNH '+u.cnh:''}</div>
   ${pode('aprovar')&&!u.aprovado?`<button class="btn" onclick="mudar('${u.id}','aprovado',true)">✅ Aprovar cadastro</button><button class="btn ghost" onclick="mudar('${u.id}','aprovado',false)">Recusar</button>`:''}
+  ${u.role==='motorista'?`<div class="mut">🤳 Verificação facial: <b>${u.verificacaoFacial||u.verificacao_facial||'pendente'}</b> — conferir selfie x foto do documento (CNH/RG)${u.selfie?' · selfie enviada':''}${u.docFoto?' · documento enviado':''}</div>
+  ${pode('aprovar')&&((u.verificacaoFacial||u.verificacao_facial||'pendente')==='pendente')?`<button class="btn" onclick="mudar('${u.id}','verificacaoFacial','aprovada')">✅ Aprovar verificação facial</button><button class="btn ghost" onclick="mudar('${u.id}','verificacaoFacial','recusada')">Recusar verificação</button>`:''}`:''}
   ${pode('bloquear')?`<button class="btn ghost" onclick="mudar('${u.id}','bloqueado',${!u.bloqueado})">${u.bloqueado?'🔓 Desbloquear':'🔒 Bloquear'}</button>`:''}</div>`).join('')||'<div class="card">Nenhum cadastro ainda.</div>')}
  if(aba==='fretes'){M.innerHTML='<h2>Fretes</h2>'+(db.fretes.map(f=>`<div class="card"><b>${f.veiculo||''}</b> <span class="tag">${f.status}</span>
   <div>📍 ${f.coleta||''} → 🏁 ${f.entrega||''}</div><div class="mut">Valor ${brl(f.valor_final||f.valorFinal||f.oferta)} · ajuda ${f.ajudantes||0} pessoa(s)${pode('financeiro')?' · sua taxa '+brl(taxa(f)):''}</div></div>`).join('')||'<div class="card">Nenhum frete ainda.</div>')}
@@ -96,6 +98,7 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <label>Multa cancelamento do CLIENTE (% do frete)<input id="cf-multa-cliente" type="number" value="${db.config.multaCliente??50}"></label>
   <label>Multa cancelamento do MOTORISTA (% do frete)<input id="cf-multa-motorista" type="number" value="${db.config.multaMotorista??30}"></label>
   <label>Cor principal do app (cliente/motorista)<input id="cf-cor" type="color" value="${db.config.corPrincipal||'#0A1C56'}" style="height:48px"></label>
+  <label>Acréscimo no cartão de crédito (%)<input id="cf-cartao" type="number" value="${db.config.acrescimoCartao??5}"></label>
   <label>Área de atendimento<input id="cf-area" value="${db.config.area}"></label>
   <button class="btn" onclick="salvarConfig()">Salvar</button></div>`}
 }
@@ -108,5 +111,5 @@ async function responder(id){let t=db.tickets.find(x=>x.id===id);t.resposta=$('r
 function novoColab(){let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
  db.users.push({id:'c'+Date.now(),nome:$('cn').value,email:$('ce').value.trim().toLowerCase(),senha:$('cs').value,role:'colaborador',ativo:true,permissoes:p});save();render();
  alert('Colaborador cadastrado. No servidor ligado, ele também precisa criar a conta com esse e-mail e o dono libera o papel colaborador.')}
-function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multaCliente:+$('cf-multa-cliente').value,multaMotorista:+$('cf-multa-motorista').value,area:$('cf-area').value,corPrincipal:$('cf-cor').value};save();alert('Configurações salvas.')}
+function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multaCliente:+$('cf-multa-cliente').value,multaMotorista:+$('cf-multa-motorista').value,area:$('cf-area').value,corPrincipal:$('cf-cor').value,acrescimoCartao:+$('cf-cartao').value};save();alert('Configurações salvas.')}
 </script></body></html>
