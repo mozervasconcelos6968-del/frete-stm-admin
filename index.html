@@ -1,20 +1,13 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="logo.webp"><title>Frete STM — Painel do Administrador</title><style>body{font-family:system-ui,-apple-system,Arial;margin:0;background:linear-gradient(180deg,#EEF2FF,#F2F4FA 220px);color:#101828}
-header{background:linear-gradient(120deg,#071544,#0A1C56 60%,#12308F);color:#fff;padding:calc(18px + env(safe-area-inset-top,0px)) 18px 18px;box-shadow:0 6px 24px #0A1C5633}
-header b{font-size:22px;letter-spacing:.3px}header span{color:#F5B700}
-nav{display:flex;gap:8px;flex-wrap:wrap;padding:14px 12px 4px;max-width:1000px;margin:auto}
-nav button{border:1px solid #D6DEFF;border-radius:999px;padding:10px 15px;background:#fff;font-weight:700;cursor:pointer;color:#0A1C56;box-shadow:0 1px 4px #10182814}
-nav button.on{background:#F5B700;border-color:#F5B700;color:#101828}
-main{padding:8px 16px 40px;max-width:1000px;margin:auto}h2{color:#0A1C56;margin:18px 2px 8px}
-.card{background:#fff;border:1px solid #E4E9F5;border-radius:18px;padding:16px;margin:10px 0;box-shadow:0 4px 16px #0A1C5612}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
-.grid .card{margin:0;border-top:4px solid #F5B700}
-.big{font-size:34px;font-weight:900;color:#0A1C56;line-height:1.1}
-.btn{background:#F5B700;border:0;border-radius:12px;padding:11px 16px;font-weight:800;cursor:pointer;margin:4px 3px;color:#101828;box-shadow:0 2px 8px #F5B70055}
-.ghost{background:#fff;border:1.5px solid #0A1C56;color:#0A1C56;box-shadow:none}
-input,select,textarea{width:100%;padding:12px;border:1.5px solid #D0D5DD;border-radius:12px;margin:5px 0;box-sizing:border-box;font:inherit;background:#FBFCFF}
-input:focus,select:focus,textarea:focus{outline:2px solid #F5B700;border-color:#F5B700}
-.mut{color:#667085}.tag{background:#EEF2FF;color:#0A1C56;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+<link rel="icon" href="logo.webp"><title>Frete STM — Painel do Administrador</title><style>
+body{font-family:system-ui,Arial;margin:0;background:#F2F4FA;color:#101828}header{background:#0A1C56;color:#fff;padding:calc(18px + env(safe-area-inset-top,0px)) 18px 18px}
+header b{font-size:22px}header span{color:#F5B700}nav{display:flex;gap:6px;flex-wrap:wrap;padding:12px}
+nav button{border:0;border-radius:10px;padding:10px 14px;background:#fff;font-weight:700;cursor:pointer}nav button.on{background:#F5B700}
+main{padding:0 16px 40px;max-width:1000px;margin:auto}.card{background:#fff;border-radius:14px;padding:16px;margin:10px 0;box-shadow:0 1px 3px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.big{font-size:28px;font-weight:900;color:#0A1C56}
+.btn{background:#F5B700;border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;margin:3px}.ghost{background:#fff;border:1.5px solid #0A1C56;color:#0A1C56}
+input,select,textarea{width:100%;padding:11px;border:1px solid #D0D5DD;border-radius:10px;margin:5px 0;box-sizing:border-box}
+.mut{color:#667085}.tag{background:#EEF2FF;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
 label{display:block;margin:6px 0}</style></head><body>
 <header><img src="logo.webp" alt="Frete STM" style="height:54px;border-radius:12px;vertical-align:middle;margin-right:10px"><b>FRETE <span>STM</span> · Painel do Administrador</b><div id="quem" class="mut" style="color:#D6DEFF"></div></header>
 <div id="login" style="max-width:420px;margin:30px auto;padding:16px"><div class="card">
@@ -51,7 +44,7 @@ async function entrar(){
   let pr=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+j.user.id+'&select=*',{headers:{apikey:cfg.key,Authorization:'Bearer '+j.access_token}});
   let p=(await pr.json())[0];if(!p||!['admin','colaborador'].includes(p.role))return alert('Este login não é do painel administrador.');
   if(p.role==='colaborador'&&!p.ativo)return alert('Colaborador desativado pelo administrador.');
-  me={...p,token:j.access_token};await carregarServidor();return mostrar();
+  me={...p,token:j.access_token};await carregarServidor();setInterval(async()=>{try{await carregarServidor();render()}catch(e){}},20000);return mostrar();
  }catch(e){return alert(e.message)}}
  let u=db.users.find(x=>x.email===$('email').value.trim().toLowerCase()&&x.senha===$('senha').value&&['admin','colaborador'].includes(x.role));
  if(!u)return alert('E-mail ou senha incorretos (ou login sem acesso ao painel).');
