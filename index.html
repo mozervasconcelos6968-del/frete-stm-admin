@@ -1,0 +1,109 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Frete STM — Painel do Administrador</title><style>
+body{font-family:system-ui,Arial;margin:0;background:#F2F4FA;color:#101828}header{background:#0A1C56;color:#fff;padding:18px}
+header b{font-size:22px}header span{color:#F5B700}nav{display:flex;gap:6px;flex-wrap:wrap;padding:12px}
+nav button{border:0;border-radius:10px;padding:10px 14px;background:#fff;font-weight:700;cursor:pointer}nav button.on{background:#F5B700}
+main{padding:0 16px 40px;max-width:1000px;margin:auto}.card{background:#fff;border-radius:14px;padding:16px;margin:10px 0;box-shadow:0 1px 3px #0001}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.big{font-size:28px;font-weight:900;color:#0A1C56}
+.btn{background:#F5B700;border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;margin:3px}.ghost{background:#fff;border:1.5px solid #0A1C56;color:#0A1C56}
+input,select,textarea{width:100%;padding:11px;border:1px solid #D0D5DD;border-radius:10px;margin:5px 0;box-sizing:border-box}
+.mut{color:#667085}.tag{background:#EEF2FF;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
+label{display:block;margin:6px 0}</style></head><body>
+<header><b>FRETE <span>STM</span> · Painel do Administrador</b><div id="quem" class="mut" style="color:#D6DEFF"></div></header>
+<div id="login" style="max-width:420px;margin:30px auto;padding:16px"><div class="card">
+<h2>Entrar</h2><p class="mut">Dono e colaboradores entram com o login próprio. Cliente/motorista não têm acesso a este painel.</p>
+<input id="email" placeholder="E-mail"><input id="senha" type="password" placeholder="Senha">
+<button class="btn" style="width:100%" onclick="entrar()">Entrar</button>
+<p class="mut" id="demoHint"></p>
+<details><summary>Ligar no servidor (Supabase)</summary>
+<input id="sbUrl" placeholder="URL do Supabase"><input id="sbKey" placeholder="Chave anon (pública)">
+<button class="btn ghost" onclick="ligarServidor()">Salvar e ligar</button>
+<p class="mut">A chave do Asaas NÃO entra aqui: ela fica como secret da Edge Function no Supabase.</p></details>
+</div></div>
+<div id="app" style="display:none"><nav id="nav"></nav><main id="main"></main></div>
+<script>
+const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace('.',',');
+let cfg=JSON.parse(localStorage.getItem('frete-admin-cfg')||'null');
+let db=JSON.parse(localStorage.getItem('frete-admin-demo')||'null')||{users:[
+ {id:'admin',nome:'Dono (Norte TV)',email:'dono@frete.stm',senha:'admin123',role:'admin',ativo:true,permissoes:{suporte:1,mensagens:1,aprovar:1,bloquear:1,financeiro:1}}],
+ fretes:[],tickets:[],msgs:[],payouts:[],config:{taxa:20,ajuda:50,limite:100,area:'Santarém e região'}};
+let me=null,aba='visao';
+const save=()=>localStorage.setItem('frete-admin-demo',JSON.stringify(db));
+const pode=p=>me&&(me.role==='admin'||(me.ativo&&me.permissoes&&me.permissoes[p]));
+$('demoHint').textContent=cfg?'Servidor ligado: '+cfg.url:'Modo demonstração local (servidor ainda não ligado). Login do dono: dono@frete.stm / admin123 — troque ao ligar o servidor.';
+function ligarServidor(){cfg={url:$('sbUrl').value.replace(/\/+$/,''),key:$('sbKey').value};localStorage.setItem('frete-admin-cfg',JSON.stringify(cfg));location.reload()}
+async function entrar(){
+ if(cfg){try{let r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('senha').value})});
+  let j=await r.json();if(!r.ok)throw new Error(j.error_description||'login falhou');
+  let pr=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+j.user.id+'&select=*',{headers:{apikey:cfg.key,Authorization:'Bearer '+j.access_token}});
+  let p=(await pr.json())[0];if(!p||!['admin','colaborador'].includes(p.role))return alert('Este login não é do painel administrador.');
+  if(p.role==='colaborador'&&!p.ativo)return alert('Colaborador desativado pelo dono.');
+  me={...p,token:j.access_token};await carregarServidor();return mostrar();
+ }catch(e){return alert(e.message)}}
+ let u=db.users.find(x=>x.email===$('email').value.trim().toLowerCase()&&x.senha===$('senha').value&&['admin','colaborador'].includes(x.role));
+ if(!u)return alert('E-mail ou senha incorretos (ou login sem acesso ao painel).');
+ if(u.role==='colaborador'&&!u.ativo)return alert('Colaborador desativado pelo dono.');
+ me=u;mostrar();}
+async function carregarServidor(){const h={apikey:cfg.key,Authorization:'Bearer '+me.token};
+ const get=async t=>(await (await fetch(cfg.url+'/rest/v1/'+t+'?select=*',{headers:h})).json());
+ db.users=await get('profiles');db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');}
+function mostrar(){$('login').style.display='none';$('app').style.display='block';
+ $('quem').textContent=me.nome+' · '+(me.role==='admin'?'Dono':'Colaborador')+(cfg?' · servidor ligado':' · demonstração local');render()}
+function abas(){let a=[['visao','Visão geral']];
+ if(pode('aprovar')||pode('bloquear'))a.push(['pessoas','Motoristas e clientes']);
+ a.push(['fretes','Fretes']);if(pode('suporte'))a.push(['suporte','Suporte / chamados']);
+ if(pode('mensagens'))a.push(['mensagens','Mensagens']);
+ if(pode('financeiro'))a.push(['financeiro','Financeiro']);
+ if(me.role==='admin')a.push(['colaboradores','Colaboradores'],['config','Configurações']);
+ a.push(['sair','Sair']);return a}
+function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba===k?'on':''}" onclick="aba='${k}';render()">${l}</button>`).join('');
+ const M=$('main');const concl=db.fretes.filter(f=>f.status==='concluido');
+ const taxa=f=>Math.round((f.valor_final||f.valorFinal||f.oferta||0)*.2*100)/100;
+ if(aba==='sair'){location.reload();return}
+ if(aba==='visao'){M.innerHTML=`<div class="grid">
+  <div class="card"><div class="mut">Fretes (total)</div><div class="big">${db.fretes.length}</div></div>
+  <div class="card"><div class="mut">Concluídos</div><div class="big">${concl.length}</div></div>
+  ${pode('financeiro')?`<div class="card"><div class="mut">Seus ganhos (20% do frete)</div><div class="big">${brl(concl.reduce((s,f)=>s+taxa(f),0))}</div></div>`:''}
+  <div class="card"><div class="mut">Motoristas aguardando aprovação</div><div class="big">${db.users.filter(u=>u.role==='motorista'&&!u.aprovado).length}</div></div>
+  <div class="card"><div class="mut">Chamados abertos</div><div class="big">${db.tickets.filter(t=>t.status==='aberto').length}</div></div></div>
+  <div class="card"><b>Pagamentos (Asaas)</b><p class="mut">Pix/cartão com divisão automática e saque do motorista ficam prontos no servidor. Falta só o dono gerar a chave nova do Asaas e guardar como secret <b>ASAAS_API_KEY</b> na Edge Function (sandbox primeiro, depois produção). A chave nunca entra neste painel nem no app.</p></div>`}
+ if(aba==='pessoas'){M.innerHTML='<h2>Motoristas e clientes</h2>'+(db.users.filter(u=>['motorista','cliente'].includes(u.role)).map(u=>`
+  <div class="card"><b>${u.nome||''}</b> <span class="tag">${u.role}</span> ${u.aprovado?'<span class="tag">aprovado</span>':'<span class="tag">em análise</span>'} ${u.bloqueado?'<span class="tag">bloqueado</span>':''}
+  <div class="mut">${u.email||''} · ${u.telefone||''} ${u.veiculo?'· '+u.veiculo+' · placa '+(u.placa||''):''} ${u.cnh?'· CNH '+u.cnh:''}</div>
+  ${pode('aprovar')&&!u.aprovado?`<button class="btn" onclick="mudar('${u.id}','aprovado',true)">✅ Aprovar cadastro</button><button class="btn ghost" onclick="mudar('${u.id}','aprovado',false)">Recusar</button>`:''}
+  ${pode('bloquear')?`<button class="btn ghost" onclick="mudar('${u.id}','bloqueado',${!u.bloqueado})">${u.bloqueado?'🔓 Desbloquear':'🔒 Bloquear'}</button>`:''}</div>`).join('')||'<div class="card">Nenhum cadastro ainda.</div>')}
+ if(aba==='fretes'){M.innerHTML='<h2>Fretes</h2>'+(db.fretes.map(f=>`<div class="card"><b>${f.veiculo||''}</b> <span class="tag">${f.status}</span>
+  <div>📍 ${f.coleta||''} → 🏁 ${f.entrega||''}</div><div class="mut">Valor ${brl(f.valor_final||f.valorFinal||f.oferta)} · ajuda ${f.ajudantes||0} pessoa(s)${pode('financeiro')?' · sua taxa '+brl(taxa(f)):''}</div></div>`).join('')||'<div class="card">Nenhum frete ainda.</div>')}
+ if(aba==='suporte'){M.innerHTML='<h2>Chamados de suporte</h2>'+(db.tickets.map(t=>`<div class="card"><b>${t.assunto}</b> <span class="tag">${t.status}</span>
+  <div>${t.mensagem}</div>${t.resposta?'<div>💬 '+t.resposta+'</div>':`<textarea id="r-${t.id}" placeholder="Resposta (aparece no app da pessoa)"></textarea>
+  <button class="btn" onclick="responder('${t.id}')">Responder no app</button>`}</div>`).join('')||'<div class="card">Nenhum chamado.</div>')}
+ if(aba==='mensagens'){M.innerHTML='<h2>Mensagens dos fretes</h2>'+(db.msgs.map(m=>`<div class="card"><b>${m.autor_nome||m.autorNome||''}</b><div>${m.texto}</div></div>`).join('')||'<div class="card">Nenhuma mensagem ainda.</div>')}
+ if(aba==='financeiro'){const dev=db.users.filter(u=>u.role==='motorista'&&(u.divida>0));
+  M.innerHTML=`<h2>Financeiro</h2><div class="card"><b>Taxas a acertar (dinheiro)</b>${dev.map(u=>`<div>${u.nome}: <b>${brl(u.divida)}</b></div>`).join('')||'<div class="mut">Ninguém devendo.</div>'}</div>
+  <div class="card"><b>Saques dos motoristas</b>${db.payouts.map(p=>`<div>${brl(p.liquido)} · ${p.status}</div>`).join('')||'<div class="mut">Nenhum saque ainda.</div>'}</div>`}
+ if(aba==='colaboradores'){const cols=db.users.filter(u=>u.role==='colaborador');
+  M.innerHTML=`<h2>Colaboradores</h2><p class="mut">Cada colaborador entra com login próprio e só vê o que você permitir. Financeiro e configurações só com permissão sua.</p>
+  ${cols.map(u=>`<div class="card"><b>${u.nome}</b> <span class="tag">${u.ativo?'ativo':'desativado'}</span><div class="mut">${u.email}</div>
+   <div>${Object.entries(u.permissoes||{}).filter(([,v])=>v).map(([k])=>'<span class="tag">'+k+'</span>').join(' ')}</div>
+   <button class="btn ghost" onclick="mudar('${u.id}','ativo',${!u.ativo})">${u.ativo?'Desativar':'Ativar'}</button></div>`).join('')}
+  <div class="card"><b>Novo colaborador</b><input id="cn" placeholder="Nome"><input id="ce" placeholder="E-mail (login)"><input id="cs" type="password" placeholder="Senha inicial">
+  ${[['suporte','Responder suporte/chamados'],['mensagens','Responder mensagens'],['aprovar','Aprovar cadastros (motoristas/clientes)'],['bloquear','Bloquear/desbloquear motoristas e clientes'],['financeiro','Ver financeiro']].map(([k,l])=>`<label><input type="checkbox" id="cp-${k}" style="width:auto"> ${l}</label>`).join('')}
+  <button class="btn" onclick="novoColab()">Cadastrar colaborador</button></div>`}
+ if(aba==='config'){M.innerHTML=`<h2>Configurações (só o dono)</h2><div class="card">
+  <label>Taxa da plataforma (% só do frete)<input id="cf-taxa" type="number" value="${db.config.taxa}"></label>
+  <label>Ajuda para descarregar (R$/pessoa)<input id="cf-ajuda" type="number" value="${db.config.ajuda}"></label>
+  <label>Limite de taxas a acertar que bloqueia (R$)<input id="cf-limite" type="number" value="${db.config.limite}"></label>
+  <label>Área de atendimento<input id="cf-area" value="${db.config.area}"></label>
+  <button class="btn" onclick="salvarConfig()">Salvar</button></div>`}
+}
+async function mudar(id,campo,valor){let u=db.users.find(x=>x.id===id);if(u)u[campo]=valor;save();
+ if(cfg)await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({[campo]:valor})});
+ render()}
+async function responder(id){let t=db.tickets.find(x=>x.id===id);t.resposta=$('r-'+id).value;t.status='respondido';save();
+ if(cfg)await fetch(cfg.url+'/rest/v1/tickets?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({resposta:t.resposta,status:'respondido'})});
+ render()}
+function novoColab(){let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
+ db.users.push({id:'c'+Date.now(),nome:$('cn').value,email:$('ce').value.trim().toLowerCase(),senha:$('cs').value,role:'colaborador',ativo:true,permissoes:p});save();render();
+ alert('Colaborador cadastrado. No servidor ligado, ele também precisa criar a conta com esse e-mail e o dono libera o papel colaborador.')}
+function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,area:$('cf-area').value};save();alert('Configurações salvas.')}
+</script></body></html>
