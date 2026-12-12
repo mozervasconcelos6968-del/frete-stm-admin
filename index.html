@@ -26,7 +26,7 @@ const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace
 let cfg=JSON.parse(localStorage.getItem('frete-admin-cfg')||'null');
 let db=JSON.parse(localStorage.getItem('frete-admin-demo')||'null')||{users:[
  {id:'admin',nome:'Dono (Norte TV)',email:'dono@frete.stm',senha:'admin123',role:'admin',ativo:true,permissoes:{suporte:1,mensagens:1,aprovar:1,bloquear:1,financeiro:1}}],
- fretes:[],tickets:[],msgs:[],payouts:[],config:{taxa:20,ajuda:50,limite:100,multaCliente:50,multaMotorista:30,area:'Santarém e região',corPrincipal:'#0A1C56',acrescimoCartao:5}};
+ fretes:[],tickets:[],msgs:[],payouts:[],cupons:[],auditoria:[],avisos:[],config:{taxa:20,ajuda:50,limite:100,multaCliente:50,multaMotorista:30,area:'Santarém e região',corPrincipal:'#0A1C56',acrescimoCartao:5}};
 let me=null,aba='visao';
 const save=()=>localStorage.setItem('frete-admin-demo',JSON.stringify(db));
 const pode=p=>me&&(me.role==='admin'||(me.ativo&&me.permissoes&&me.permissoes[p]));
@@ -51,10 +51,10 @@ function mostrar(){$('login').style.display='none';$('app').style.display='block
  $('quem').textContent=me.nome+' · '+(me.role==='admin'?'Dono':'Colaborador')+(cfg?' · servidor ligado':' · demonstração local');render()}
 function abas(){let a=[['visao','Visão geral']];
  if(pode('aprovar')||pode('bloquear'))a.push(['pessoas','Motoristas e clientes']);
- a.push(['fretes','Fretes']);if(pode('suporte'))a.push(['suporte','Suporte / chamados']);
+ a.push(['fretes','Fretes'],['mapa','🗺️ Mapa ao vivo'],['alertas','🚨 Alertas'],['ranking','🏆 Ranking']);if(pode('suporte'))a.push(['suporte','Suporte / chamados']);
  if(pode('mensagens'))a.push(['mensagens','Mensagens']);
  if(pode('financeiro'))a.push(['financeiro','Financeiro']);
- if(me.role==='admin')a.push(['colaboradores','Colaboradores'],['config','Configurações']);
+ if(pode('financeiro'))a.push(['relatorio','📊 Relatórios']); if(me.role==='admin')a.push(['cupons','🎟️ Cupons'],['massa','📣 Mensagem em massa'],['colaboradores','Colaboradores'],['auditoria','🧾 Auditoria'],['config','Configurações']);
  a.push(['sair','Sair']);return a}
 function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba===k?'on':''}" onclick="aba='${k}';render()">${l}</button>`).join('');
  const M=$('main');const concl=db.fretes.filter(f=>f.status==='concluido');
@@ -91,6 +91,34 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <div class="card"><b>Novo colaborador</b><input id="cn" placeholder="Nome"><input id="ce" placeholder="E-mail (login)"><input id="cs" type="password" placeholder="Senha inicial">
   ${[['suporte','Responder suporte/chamados'],['mensagens','Responder mensagens'],['aprovar','Aprovar cadastros (motoristas/clientes)'],['bloquear','Bloquear/desbloquear motoristas e clientes'],['financeiro','Ver financeiro']].map(([k,l])=>`<label><input type="checkbox" id="cp-${k}" style="width:auto"> ${l}</label>`).join('')}
   <button class="btn" onclick="novoColab()">Cadastrar colaborador</button></div>`}
+ if(aba==='mapa'){const on=db.users.filter(u=>u.role==='motorista'&&u.online);
+  M.innerHTML=`<h2>🗺️ Mapa ao vivo</h2><div class="card"><iframe style="width:100%;height:420px;border:0;border-radius:12px" src="https://www.openstreetmap.org/export/embed.html?bbox=-54.78%2C-2.50%2C-54.63%2C-2.38&layer=mapnik"></iframe>
+  <p class="mut">Motoristas online: <b>${on.length}</b> · Fretes em andamento: <b>${db.fretes.filter(f=>['aceito','coletando','entregando'].includes(f.status)).length}</b></p>
+  ${on.map(u=>`<div>🟢 ${u.nome} · ${u.veiculo||''}${u.coords?' · '+u.coords.lat.toFixed(4)+', '+u.coords.lng.toFixed(4):''}${u.voltando?' · 🔙 voltando':''}</div>`).join('')||'<div class="mut">Nenhum motorista online agora.</div>'}</div>`}
+ if(aba==='alertas'){const al=[];
+  db.tickets.filter(t=>t.status==='aberto').forEach(t=>al.push('🎧 Chamado aberto: '+t.assunto));
+  db.fretes.filter(f=>f.status==='cancelado').forEach(f=>al.push('❌ Frete cancelado: '+(f.coleta||'')+' → '+(f.entrega||'')));
+  db.users.filter(u=>u.bloqueado).forEach(u=>al.push('🔒 Conta bloqueada: '+u.nome));
+  db.fretes.filter(f=>['coletando','entregando'].includes(f.status)).forEach(f=>al.push('🚚 Em andamento: '+(f.coleta||'')+' → '+(f.entrega||'')));
+  M.innerHTML='<h2>🚨 Alertas de problema</h2>'+(al.map(a=>`<div class="card">${a}</div>`).join('')||'<div class="card">Nenhum alerta. 🎉</div>')}
+ if(aba==='ranking'){const mot=db.users.filter(u=>u.role==='motorista').map(u=>({u,n:db.fretes.filter(f=>f.motoristaId===u.id&&f.status==='concluido').length,
+   canc:(u.cancelamentos||[]).length})).sort((a,b)=>b.n-a.n);
+  M.innerHTML='<h2>🏆 Ranking de motoristas</h2>'+(mot.map((r,i)=>`<div class="card"><b>${i+1}º ${r.u.nome}</b> · ${r.n} fretes concluídos · ${r.canc} cancelamentos ${r.u.online?'· 🟢 online':''}</div>`).join('')||'<div class="card">Nenhum motorista ainda.</div>')}
+ if(aba==='relatorio'){const hoje=new Date();const soma=dias=>concl.filter(f=>hoje-new Date(f.criadoEm||f.created_at||hoje)<dias*86400000).reduce((s2,f)=>s2+taxa(f),0);
+  M.innerHTML=`<h2>📊 Relatório de ganhos (20% do frete)</h2><div class="grid">
+  <div class="card"><div class="mut">Hoje</div><div class="big">${brl(soma(1))}</div></div>
+  <div class="card"><div class="mut">Semana</div><div class="big">${brl(soma(7))}</div></div>
+  <div class="card"><div class="mut">Mês</div><div class="big">${brl(soma(30))}</div></div></div>`}
+ if(aba==='cupons'){M.innerHTML=`<h2>🎟️ Promoções e cupons</h2>
+  ${(db.cupons||[]).map((c,i)=>`<div class="card"><b>${c.codigo}</b> · ${c.pct}% de desconto <button class="btn ghost" onclick="db.cupons.splice(${i},1);auditar('Removeu cupom ${c.codigo}');save();render()">Remover</button></div>`).join('')}
+  <div class="card"><input id="cup-cod" placeholder="Código (ex.: FRETE10)"><input id="cup-pct" type="number" placeholder="% de desconto">
+  <button class="btn" onclick="db.cupons=db.cupons||[];db.cupons.push({codigo:$('cup-cod').value.toUpperCase(),pct:+$('cup-pct').value});auditar('Criou cupom '+$('cup-cod').value);save();render()">Criar cupom</button></div>`}
+ if(aba==='massa'){M.innerHTML=`<h2>📣 Mensagem em massa</h2><div class="card">
+  <select id="mm-para"><option value="motorista">Para motoristas</option><option value="cliente">Para clientes</option><option value="todos">Para todos</option></select>
+  <textarea id="mm-txt" placeholder="Mensagem (chega como aviso no app)"></textarea>
+  <button class="btn" onclick="db.avisos=db.avisos||[];db.avisos.push({para:$('mm-para').value,texto:$('mm-txt').value,em:new Date().toISOString()});auditar('Mensagem em massa para '+$('mm-para').value);save();alert('Aviso enviado!');render()">Enviar aviso</button></div>
+  ${(db.avisos||[]).slice().reverse().map(a=>`<div class="card">📣 (${a.para}) ${a.texto}</div>`).join('')}`}
+ if(aba==='auditoria'){M.innerHTML='<h2>🧾 Histórico de ações dos colaboradores</h2>'+((db.auditoria||[]).slice().reverse().map(a=>`<div class="card"><b>${a.quem}</b> · ${a.acao}<div class="mut">${new Date(a.em).toLocaleString('pt-BR')}</div></div>`).join('')||'<div class="card">Nenhuma ação registrada ainda.</div>')}
  if(aba==='config'){M.innerHTML=`<h2>Configurações (só o dono)</h2><div class="card">
   <label>Taxa da plataforma (% só do frete)<input id="cf-taxa" type="number" value="${db.config.taxa}"></label>
   <label>Ajuda para descarregar (R$/pessoa)<input id="cf-ajuda" type="number" value="${db.config.ajuda}"></label>
@@ -102,13 +130,14 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <label>Área de atendimento<input id="cf-area" value="${db.config.area}"></label>
   <button class="btn" onclick="salvarConfig()">Salvar</button></div>`}
 }
-async function mudar(id,campo,valor){let u=db.users.find(x=>x.id===id);if(u)u[campo]=valor;save();
+function auditar(acao){db.auditoria=db.auditoria||[];db.auditoria.push({quem:me.nome,acao,em:new Date().toISOString()});save()}
+async function mudar(id,campo,valor){auditar('Alterou '+campo+' de '+id+' para '+valor);let u=db.users.find(x=>x.id===id);if(u)u[campo]=valor;save();
  if(cfg)await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({[campo]:valor})});
  render()}
-async function responder(id){let t=db.tickets.find(x=>x.id===id);t.resposta=$('r-'+id).value;t.status='respondido';save();
+async function responder(id){auditar('Respondeu chamado '+id);let t=db.tickets.find(x=>x.id===id);t.resposta=$('r-'+id).value;t.status='respondido';save();
  if(cfg)await fetch(cfg.url+'/rest/v1/tickets?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({resposta:t.resposta,status:'respondido'})});
  render()}
-function novoColab(){let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
+function novoColab(){auditar('Cadastrou colaborador '+$('ce').value);let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
  db.users.push({id:'c'+Date.now(),nome:$('cn').value,email:$('ce').value.trim().toLowerCase(),senha:$('cs').value,role:'colaborador',ativo:true,permissoes:p});save();render();
  alert('Colaborador cadastrado. No servidor ligado, ele também precisa criar a conta com esse e-mail e o dono libera o papel colaborador.')}
 function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multaCliente:+$('cf-multa-cliente').value,multaMotorista:+$('cf-multa-motorista').value,area:$('cf-area').value,corPrincipal:$('cf-cor').value,acrescimoCartao:+$('cf-cartao').value};save();alert('Configurações salvas.')}
