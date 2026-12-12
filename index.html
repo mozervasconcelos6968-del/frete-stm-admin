@@ -22,6 +22,7 @@ label{display:block;margin:6px 0}</style></head><body>
 const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace('.',',');
 const SB_EMBED={url:'https://zosbcmmkspjxyggqnbsh.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpvc2JjbW1rc3BqeHlnZ3FuYnNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwNDgwNzEsImV4cCI6MjExMjYyNDA3MX0.sPyuLJN_WhKKIXftUbd4W3Lomim3wimStgYn_1PxWQY'}; // servidor embutido (URL + chave anon pública) — sem configuração manual
 let cfg=SB_EMBED.url?SB_EMBED:null;
+const erroSimples=e=>{console.warn(e);return 'Não deu certo agora. Confira sua internet e tente de novo.'};
 let db=JSON.parse(localStorage.getItem('frete-admin-demo')||'null')||{users:[
  {id:'admin',nome:'Administrador',email:'admin@frete.stm',senha:'admin123',role:'admin',ativo:true,permissoes:{suporte:1,mensagens:1,aprovar:1,bloquear:1,financeiro:1}}],
  fretes:[],tickets:[],msgs:[],payouts:[],cupons:[],auditoria:[],avisos:[],config:{taxa:20,ajuda:50,limite:100,multaCliente:50,multaMotorista:30,area:'Santarém e região',corPrincipal:'#0A1C56',acrescimoCartao:5,taxaIndicacao:10,taxaFimDeSemana:5}};
@@ -35,24 +36,25 @@ async function esqueciSenha(){
  if(!email||!email.includes('@'))return alert('Digite seu e-mail no campo E-mail e toque de novo em Esqueci minha senha.');
  if(!cfg)return alert('A recuperação por e-mail entra junto com o servidor. Por enquanto, fale com o administrador.');
  try{let r=await fetch(cfg.url+'/auth/v1/recover',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email})});
-  if(!r.ok){let j=await r.json().catch(()=>({}));throw new Error(j.msg||j.message||'não enviou')}
+  if(!r.ok)throw new Error('não enviou')
   alert('E-mail enviado! Se este e-mail tiver conta, você recebe um link para criar uma nova senha. Confira também o spam.');
  }catch(e){alert(e.message)}}
 async function entrar(){
  if(cfg){try{let r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('senha').value})});
-  let j=await r.json();if(!r.ok)throw new Error(j.error_description||'login falhou');
+  let j=await r.json();if(!r.ok)throw new Error('login falhou');
   let pr=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+j.user.id+'&select=*',{headers:{apikey:cfg.key,Authorization:'Bearer '+j.access_token}});
   let p=(await pr.json())[0];if(!p||!['admin','colaborador'].includes(p.role))return alert('Este login não é do painel administrador.');
   if(p.role==='colaborador'&&!p.ativo)return alert('Colaborador desativado pelo administrador.');
   me={...p,token:j.access_token};await carregarServidor();setInterval(async()=>{try{await carregarServidor();render()}catch(e){}},20000);return mostrar();
- }catch(e){return alert(e.message)}}
+ }catch(e){return alert(erroSimples(e))}}
  let u=db.users.find(x=>x.email===$('email').value.trim().toLowerCase()&&x.senha===$('senha').value&&['admin','colaborador'].includes(x.role));
  if(!u)return alert('E-mail ou senha incorretos (ou login sem acesso ao painel).');
  if(u.role==='colaborador'&&!u.ativo)return alert('Colaborador desativado pelo administrador.');
  me=u;mostrar();}
 async function carregarServidor(){const h={apikey:cfg.key,Authorization:'Bearer '+me.token};
  const get=async t=>(await (await fetch(cfg.url+'/rest/v1/'+t+'?select=*',{headers:h})).json());
- db.users=await get('profiles');db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');try{db.avisos=await get('avisos?order=created_at.desc')}catch(e){db.avisos=db.avisos||[]}}
+ db.users=await get('profiles');
+ try{let bc=await (await fetch(cfg.url+'/rest/v1/config?chave=eq.banco&select=valor',{headers:h})).json();if(bc&&bc[0])db.banco=bc[0].valor||{}}catch(e){}db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');try{db.avisos=await get('avisos?order=created_at.desc')}catch(e){db.avisos=db.avisos||[]}}
 function mostrar(){$('login').style.display='none';$('app').style.display='block';
  $('quem').textContent=(me.role==='admin'?'Administrador':me.nome+' · Colaborador');render()}
 function abas(){let a=[['visao','Visão geral']];
@@ -79,8 +81,9 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <div class="card"><b>${u.nome||''}</b> <span class="tag">${u.role}</span> ${u.aprovado?'<span class="tag">aprovado</span>':'<span class="tag">em análise</span>'} ${u.bloqueado?'<span class="tag">bloqueado</span>':''}
   <div class="mut">${u.email||''} · ${u.telefone||''} ${u.veiculo?'· '+u.veiculo+((u.modelo_veiculo||u.modeloVeiculo)?' · '+(u.modelo_veiculo||u.modeloVeiculo):'')+' · placa '+(u.placa||''):''} ${u.cnh?'· CNH '+u.cnh:''}</div>
   ${pode('aprovar')&&!u.aprovado?`<button class="btn" onclick="mudar('${u.id}','aprovado',true)">✅ Aprovar cadastro</button><button class="btn ghost" onclick="mudar('${u.id}','aprovado',false)">Recusar</button>`:''}
-  ${u.role==='motorista'?`<div class="mut">🤳 Verificação facial: <b>${u.verificacaoFacial||u.verificacao_facial||'pendente'}</b> — conferir selfie x foto do documento (CNH/RG)${u.selfie?' · selfie enviada':''}${u.docFoto?' · documento enviado':''}</div>
-  ${pode('aprovar')&&((u.verificacaoFacial||u.verificacao_facial||'pendente')==='pendente')?`<button class="btn" onclick="mudar('${u.id}','verificacaoFacial','aprovada')">✅ Aprovar verificação facial</button><button class="btn ghost" onclick="mudar('${u.id}','verificacaoFacial','recusada')">Recusar verificação</button>`:''}`:''}
+  <div><button class="btn ghost" onclick="verDocumentos('${u.id}')">🪪 Ver documentos</button></div>
+  ${u.role==='motorista'?`<div class="mut">🤳 Verificação facial: <b>${u.verificacao_facial||'pendente'}</b> — toque em Ver documentos e confira a selfie com a foto do documento (CNH/RG)${u.selfie_url?' · selfie enviada':''}${u.doc_url?' · documento enviado':''}</div>
+  ${pode('aprovar')&&((u.verificacao_facial||'pendente')==='pendente')?`<button class="btn" onclick="mudar('${u.id}','verificacao_facial','aprovada')">✅ Aprovar verificação facial</button><button class="btn ghost" onclick="mudar('${u.id}','verificacao_facial','recusada')">Recusar verificação</button>`:''}`:''}
   ${pode('bloquear')?`<button class="btn ghost" onclick="mudar('${u.id}','bloqueado',${!u.bloqueado})">${u.bloqueado?'🔓 Desbloquear':'🔒 Bloquear'}</button>`:''}</div>`).join('')||'<div class="card">Nenhum cadastro ainda.</div>')}
  if(aba==='fretes'){M.innerHTML='<h2>Fretes</h2>'+(db.fretes.map(f=>`<div class="card"><b>${f.veiculo||''}</b> <span class="tag">${f.status}</span>
   <div>📍 ${f.coleta||''} → 🏁 ${f.entrega||''}</div><div class="mut">Valor ${brl(f.valor_final||f.valorFinal||f.oferta)} · ajuda ${f.ajudantes||0} pessoa(s)${pode('financeiro')?' · sua taxa '+brl(taxa(f)):''}</div></div>`).join('')||'<div class="card">Nenhum frete ainda.</div>')}
@@ -137,7 +140,24 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <label>Taxa de indicação — dia seguinte (%)<input id="cf-taxa-ind" type="number" value="${db.config.taxaIndicacao??10}"></label>
   <label>Taxa fim de semana c/ 3 indicações (%)<input id="cf-taxa-fds" type="number" value="${db.config.taxaFimDeSemana??5}"></label>
   <label>Área de atendimento<input id="cf-area" value="${db.config.area}"></label>
-  <button class="btn" onclick="salvarConfig()">Salvar</button></div>`}
+  <button class="btn" onclick="salvarConfig()">Salvar</button></div>
+  <div class="card"><h3>🏦 Banco</h3>
+  <p class="mut">Seus dados bancários para receber. Ficam salvos no servidor e só o administrador vê.</p>
+  <label>Banco<input id="bc-banco" value="${(db.banco||{}).banco||''}" placeholder="Ex.: Nubank"></label>
+  <label>Agência<input id="bc-agencia" value="${(db.banco||{}).agencia||''}" placeholder="Ex.: 0001"></label>
+  <label>Conta<input id="bc-conta" value="${(db.banco||{}).conta||''}" placeholder="Ex.: 12345678-9"></label>
+  <label>Chave Pix<input id="bc-pix" value="${(db.banco||{}).pix||''}" placeholder="CPF, telefone ou e-mail"></label>
+  <button class="btn" onclick="salvarBanco()">Salvar dados do banco</button>
+  <p class="mut"><b>Chave do Asaas (pagamentos):</b> ela NÃO é cadastrada aqui nesta tela, por segurança. Você mesmo cola a chave nas configurações seguras do servidor (Supabase → Edge Functions → Secrets, nome <b>ASAAS_API_KEY</b>). Nunca mande a chave por chat e ela nunca aparece nesta tela.</p></div>
+  <div class="card"><h3>🔐 Meu acesso</h3>
+  <p class="mut">Trocar o e-mail de login e a senha do administrador.</p>
+  <label>E-mail de login atual<input id="ac-email-atual" value="${me.email||''}" disabled></label>
+  <label>Novo e-mail de login<input id="ac-email" placeholder="novo@email.com"></label>
+  <label>Senha atual<input id="ac-senha-atual" type="password" placeholder="Sua senha de hoje"></label>
+  <label>Nova senha<input id="ac-senha-nova" type="password" placeholder="Mínimo 6 letras/números"></label>
+  <label>Confirmar nova senha<input id="ac-senha-conf" type="password" placeholder="Repita a nova senha"></label>
+  <button class="btn" onclick="trocarAcesso()">Salvar novo acesso</button>
+  <p class="mut">Preencha só o que quer trocar (e-mail, senha, ou os dois). A senha atual é pedida para confirmar que é você.</p></div>`}
 }
 async function enviarAviso(){const texto=$('mm-txt').value.trim(),para=$('mm-para').value;
  if(!texto)return alert('Escreva a mensagem primeiro.');
@@ -145,12 +165,34 @@ async function enviarAviso(){const texto=$('mm-txt').value.trim(),para=$('mm-par
  try{let r=await fetch(cfg.url+'/rest/v1/avisos',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({para,texto})});
   let j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.msg))||('Erro '+r.status));
   db.avisos=[j[0],...(db.avisos||[])];auditar('Mensagem em massa para '+para);save();alert('Aviso enviado! Já aparece no app.');render();
- }catch(e){alert('Não enviou: '+e.message)}}
+ }catch(e){alert('Não enviou. '+erroSimples(e))}}
+async function urlFoto(path){
+ if(!path)return null;
+ if(/^https?:\/\//.test(path))return path;
+ if(!cfg||!me.token)return null;
+ let r=await fetch(cfg.url+'/storage/v1/object/sign/documentos/'+path,{method:'POST',
+  headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},
+  body:JSON.stringify({expiresIn:3600})});
+ let j=await r.json().catch(()=>null);
+ return (r.ok&&j&&j.signedURL)?cfg.url+'/storage/v1'+j.signedURL:null}
+async function verDocumentos(id){
+ let u=db.users.find(x=>x.id===id);if(!u)return;
+ let ov=document.createElement('div');
+ ov.style.cssText='position:fixed;inset:0;background:rgba(10,28,86,.72);z-index:99;overflow:auto;padding:18px';
+ ov.innerHTML='<div class="card" style="max-width:640px;margin:24px auto"><h2>🪪 Documentos — '+(u.nome||'')+'</h2><p class="mut">Confira a selfie com a foto do documento antes de aprovar a verificação facial.</p><div id="docs-corpo">Carregando fotos…</div><button class="btn" style="width:100%" onclick="this.closest(\'div[style*=fixed]\').remove()">Fechar</button></div>';
+ document.body.appendChild(ov);
+ const itens=[['🤳 Selfie',u.selfie_url||u.selfie],['🪪 Documento (CNH/RG)',u.doc_url||u.docFoto],['🚚 Foto do veículo',u.veiculo_url||u.veiculoFoto]];
+ let html='';
+ for(const [titulo,path] of itens){
+  if(!path){html+='<h3>'+titulo+'</h3><p class="mut">Sem foto enviada</p>';continue}
+  let url=await urlFoto(path).catch(()=>null);
+  html+='<h3>'+titulo+'</h3>'+(url?'<img src="'+url+'" style="width:100%;border-radius:14px">':'<p class="mut">Não consegui abrir esta foto agora. Tente de novo.</p>')}
+ ov.querySelector('#docs-corpo').innerHTML=html}
 function auditar(acao){db.auditoria=db.auditoria||[];db.auditoria.push({quem:me.nome,acao,em:new Date().toISOString()});save()}
 async function mudar(id,campo,valor){auditar('Alterou '+campo+' de '+id+' para '+valor);let u=db.users.find(x=>x.id===id);if(u)u[campo]=valor;save();
  if(cfg){try{let r=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({[campo]:valor})});
   let j=await r.json().catch(()=>null);if(!r.ok||!j||!j.length)throw new Error((j&&j.message)||'o servidor não confirmou');
- }catch(e){alert('Não salvou no servidor: '+e.message);await carregarServidor()}}
+ }catch(e){alert('Não salvou. '+erroSimples(e));await carregarServidor()}}
  render()}
 async function responder(id){auditar('Respondeu chamado '+id);let t=db.tickets.find(x=>x.id===id);t.resposta=$('r-'+id).value;t.status='respondido';save();
  if(cfg)await fetch(cfg.url+'/rest/v1/tickets?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({resposta:t.resposta,status:'respondido'})});
@@ -158,5 +200,37 @@ async function responder(id){auditar('Respondeu chamado '+id);let t=db.tickets.f
 function novoColab(){auditar('Cadastrou colaborador '+$('ce').value);let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
  db.users.push({id:'c'+Date.now(),nome:$('cn').value,email:$('ce').value.trim().toLowerCase(),senha:$('cs').value,role:'colaborador',ativo:true,permissoes:p});save();render();
  alert('Colaborador cadastrado. No servidor ligado, ele também precisa criar a conta com esse e-mail e o administrador libera o papel colaborador.')}
+async function salvarBanco(){
+ db.banco={banco:$('bc-banco').value.trim(),agencia:$('bc-agencia').value.trim(),conta:$('bc-conta').value.trim(),pix:$('bc-pix').value.trim()};
+ save();
+ if(!cfg||!me.token)return alert('Dados guardados neste aparelho. Entre com o login do servidor para salvar no servidor.');
+ try{let r=await fetch(cfg.url+'/rest/v1/config',{method:'POST',
+   headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},
+   body:JSON.stringify({chave:'banco',valor:db.banco})});
+  if(!r.ok)throw new Error('banco '+r.status);
+  auditar('Salvou dados do banco');alert('Dados do banco salvos! ✅');
+ }catch(e){alert('Não salvou. '+erroSimples(e))}}
+async function trocarAcesso(){
+ const emailNovo=$('ac-email').value.trim().toLowerCase(),atual=$('ac-senha-atual').value,
+       nova=$('ac-senha-nova').value,conf=$('ac-senha-conf').value;
+ if(!emailNovo&&!nova)return alert('Preencha o novo e-mail, a nova senha, ou os dois.');
+ if(!atual)return alert('Digite sua senha atual para confirmar que é você.');
+ if(nova&&nova.length<6)return alert('A nova senha precisa de pelo menos 6 letras/números.');
+ if(nova&&nova!==conf)return alert('A nova senha e a confirmação estão diferentes. Confira e tente de novo.');
+ if(emailNovo&&!emailNovo.includes('@'))return alert('Confira o novo e-mail: parece incompleto.');
+ if(!cfg)return alert('Entre com o login do servidor para trocar o acesso.');
+ try{ // confirma a senha atual entrando de novo
+  let r0=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',
+   headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:me.email,password:atual})});
+  let j0=await r0.json().catch(()=>null);
+  if(!r0.ok)throw new Error('senha atual errada');
+  const corpo={};if(emailNovo)corpo.email=emailNovo;if(nova)corpo.password=nova;
+  let r=await fetch(cfg.url+'/auth/v1/user',{method:'PUT',
+   headers:{apikey:cfg.key,Authorization:'Bearer '+j0.access_token,'Content-Type':'application/json'},body:JSON.stringify(corpo)});
+  if(!r.ok)throw new Error('troca '+r.status);
+  auditar('Trocou o próprio acesso (login/senha)');
+  alert('Acesso atualizado! ✅ '+(nova?'Da próxima vez, entre com a senha nova. ':'')+(emailNovo?'Se pedirem confirmação, confira o e-mail novo (e o spam).':''));
+  if(emailNovo)me.email=emailNovo;
+ }catch(e){alert(e.message==='senha atual errada'?'Senha atual incorreta. Confira e tente de novo.':'Não trocou. '+erroSimples(e))}}
 function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multaCliente:+$('cf-multa-cliente').value,multaMotorista:+$('cf-multa-motorista').value,area:$('cf-area').value,corPrincipal:$('cf-cor').value,acrescimoCartao:(db.config.acrescimoCartao??5),taxaIndicacao:+$('cf-taxa-ind').value,taxaFimDeSemana:+$('cf-taxa-fds').value};save();alert('Configurações salvas.')}
 </script></body></html>
