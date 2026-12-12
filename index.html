@@ -20,7 +20,7 @@ label{display:block;margin:6px 0}</style></head><body>
 <div id="app" style="display:none"><nav id="nav"></nav><main id="main"></main></div>
 <script>
 const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace('.',',');
-const SB_EMBED={url:'',key:''}; // servidor embutido (URL + chave anon pública) — sem configuração manual
+const SB_EMBED={url:'https://zosbcmmkspjxyggqnbsh.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpvc2JjbW1rc3BqeHlnZ3FuYnNoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwNDgwNzEsImV4cCI6MjExMjYyNDA3MX0.sPyuLJN_WhKKIXftUbd4W3Lomim3wimStgYn_1PxWQY'}; // servidor embutido (URL + chave anon pública) — sem configuração manual
 let cfg=SB_EMBED.url?SB_EMBED:null;
 let db=JSON.parse(localStorage.getItem('frete-admin-demo')||'null')||{users:[
  {id:'admin',nome:'Administrador',email:'admin@frete.stm',senha:'admin123',role:'admin',ativo:true,permissoes:{suporte:1,mensagens:1,aprovar:1,bloquear:1,financeiro:1}}],
