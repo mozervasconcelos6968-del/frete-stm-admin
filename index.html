@@ -1,13 +1,20 @@
 <!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="icon" href="logo.webp"><title>Frete STM — Painel do Administrador</title><style>
-body{font-family:system-ui,Arial;margin:0;background:#F2F4FA;color:#101828}header{background:#0A1C56;color:#fff;padding:calc(18px + env(safe-area-inset-top,0px)) 18px 18px}
-header b{font-size:22px}header span{color:#F5B700}nav{display:flex;gap:6px;flex-wrap:wrap;padding:12px}
-nav button{border:0;border-radius:10px;padding:10px 14px;background:#fff;font-weight:700;cursor:pointer}nav button.on{background:#F5B700}
-main{padding:0 16px 40px;max-width:1000px;margin:auto}.card{background:#fff;border-radius:14px;padding:16px;margin:10px 0;box-shadow:0 1px 3px #0001}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.big{font-size:28px;font-weight:900;color:#0A1C56}
-.btn{background:#F5B700;border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;margin:3px}.ghost{background:#fff;border:1.5px solid #0A1C56;color:#0A1C56}
-input,select,textarea{width:100%;padding:11px;border:1px solid #D0D5DD;border-radius:10px;margin:5px 0;box-sizing:border-box}
-.mut{color:#667085}.tag{background:#EEF2FF;border-radius:8px;padding:2px 8px;font-size:12px;font-weight:700}
+<link rel="icon" href="logo.webp"><title>Frete STM — Painel do Administrador</title><style>body{font-family:system-ui,-apple-system,Arial;margin:0;background:linear-gradient(180deg,#EEF2FF,#F2F4FA 220px);color:#101828}
+header{background:linear-gradient(120deg,#071544,#0A1C56 60%,#12308F);color:#fff;padding:calc(18px + env(safe-area-inset-top,0px)) 18px 18px;box-shadow:0 6px 24px #0A1C5633}
+header b{font-size:22px;letter-spacing:.3px}header span{color:#F5B700}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:14px 12px 4px;max-width:1000px;margin:auto}
+nav button{border:1px solid #D6DEFF;border-radius:999px;padding:10px 15px;background:#fff;font-weight:700;cursor:pointer;color:#0A1C56;box-shadow:0 1px 4px #10182814}
+nav button.on{background:#F5B700;border-color:#F5B700;color:#101828}
+main{padding:8px 16px 40px;max-width:1000px;margin:auto}h2{color:#0A1C56;margin:18px 2px 8px}
+.card{background:#fff;border:1px solid #E4E9F5;border-radius:18px;padding:16px;margin:10px 0;box-shadow:0 4px 16px #0A1C5612}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.grid .card{margin:0;border-top:4px solid #F5B700}
+.big{font-size:34px;font-weight:900;color:#0A1C56;line-height:1.1}
+.btn{background:#F5B700;border:0;border-radius:12px;padding:11px 16px;font-weight:800;cursor:pointer;margin:4px 3px;color:#101828;box-shadow:0 2px 8px #F5B70055}
+.ghost{background:#fff;border:1.5px solid #0A1C56;color:#0A1C56;box-shadow:none}
+input,select,textarea{width:100%;padding:12px;border:1.5px solid #D0D5DD;border-radius:12px;margin:5px 0;box-sizing:border-box;font:inherit;background:#FBFCFF}
+input:focus,select:focus,textarea:focus{outline:2px solid #F5B700;border-color:#F5B700}
+.mut{color:#667085}.tag{background:#EEF2FF;color:#0A1C56;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
 label{display:block;margin:6px 0}</style></head><body>
 <header><img src="logo.webp" alt="Frete STM" style="height:54px;border-radius:12px;vertical-align:middle;margin-right:10px"><b>FRETE <span>STM</span> · Painel do Administrador</b><div id="quem" class="mut" style="color:#D6DEFF"></div></header>
 <div id="login" style="max-width:420px;margin:30px auto;padding:16px"><div class="card">
@@ -52,7 +59,7 @@ async function entrar(){
  me=u;mostrar();}
 async function carregarServidor(){const h={apikey:cfg.key,Authorization:'Bearer '+me.token};
  const get=async t=>(await (await fetch(cfg.url+'/rest/v1/'+t+'?select=*',{headers:h})).json());
- db.users=await get('profiles');db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');}
+ db.users=await get('profiles');db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');try{db.avisos=await get('avisos?order=created_at.desc')}catch(e){db.avisos=db.avisos||[]}}
 function mostrar(){$('login').style.display='none';$('app').style.display='block';
  $('quem').textContent=(me.role==='admin'?'Administrador':me.nome+' · Colaborador');render()}
 function abas(){let a=[['visao','Visão geral']];
@@ -67,13 +74,15 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
  const taxa=f=>Math.round((f.valor_final||f.valorFinal||f.oferta||0)*.2*100)/100;
  if(aba==='sair'){location.reload();return}
  if(aba==='visao'){M.innerHTML=`<div class="grid">
+  <div class="card"><div class="mut">👥 Clientes cadastrados</div><div class="big">${db.users.filter(u=>u.role==='cliente').length}</div></div>
+  <div class="card"><div class="mut">🚚 Motoristas cadastrados</div><div class="big">${db.users.filter(u=>u.role==='motorista').length}</div></div>
   <div class="card"><div class="mut">Fretes (total)</div><div class="big">${db.fretes.length}</div></div>
   <div class="card"><div class="mut">Concluídos</div><div class="big">${concl.length}</div></div>
   ${pode('financeiro')?`<div class="card"><div class="mut">Seus ganhos (20% do frete)</div><div class="big">${brl(concl.reduce((s,f)=>s+taxa(f),0))}</div></div>`:''}
   <div class="card"><div class="mut">Motoristas aguardando aprovação</div><div class="big">${db.users.filter(u=>u.role==='motorista'&&!u.aprovado).length}</div></div>
   <div class="card"><div class="mut">Chamados abertos</div><div class="big">${db.tickets.filter(t=>t.status==='aberto').length}</div></div></div>
   <div class="card"><b>Pagamentos (Asaas)</b><p class="mut">Pix/cartão com divisão automática e saque do motorista ficam prontos no servidor. Falta só gerar a chave nova do Asaas e guardar como secret <b>ASAAS_API_KEY</b> na Edge Function (sandbox primeiro, depois produção). A chave nunca entra neste painel nem no app.</p></div>`}
- if(aba==='pessoas'){M.innerHTML='<h2>Motoristas e clientes</h2>'+(db.users.filter(u=>['motorista','cliente'].includes(u.role)).map(u=>`
+ if(aba==='pessoas'){M.innerHTML='<h2>Motoristas e clientes</h2><div class="grid"><div class="card"><div class="mut">👥 Clientes cadastrados</div><div class="big">'+db.users.filter(u=>u.role==='cliente').length+'</div></div><div class="card"><div class="mut">🚚 Motoristas cadastrados</div><div class="big">'+db.users.filter(u=>u.role==='motorista').length+'</div></div><div class="card"><div class="mut">🔒 Bloqueados</div><div class="big">'+db.users.filter(u=>u.bloqueado).length+'</div></div></div>'+(db.users.filter(u=>['motorista','cliente'].includes(u.role)).map(u=>`
   <div class="card"><b>${u.nome||''}</b> <span class="tag">${u.role}</span> ${u.aprovado?'<span class="tag">aprovado</span>':'<span class="tag">em análise</span>'} ${u.bloqueado?'<span class="tag">bloqueado</span>':''}
   <div class="mut">${u.email||''} · ${u.telefone||''} ${u.veiculo?'· '+u.veiculo+' · placa '+(u.placa||''):''} ${u.cnh?'· CNH '+u.cnh:''}</div>
   ${pode('aprovar')&&!u.aprovado?`<button class="btn" onclick="mudar('${u.id}','aprovado',true)">✅ Aprovar cadastro</button><button class="btn ghost" onclick="mudar('${u.id}','aprovado',false)">Recusar</button>`:''}
@@ -122,8 +131,8 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
  if(aba==='massa'){M.innerHTML=`<h2>📣 Mensagem em massa</h2><div class="card">
   <select id="mm-para"><option value="motorista">Para motoristas</option><option value="cliente">Para clientes</option><option value="todos">Para todos</option></select>
   <textarea id="mm-txt" placeholder="Mensagem (chega como aviso no app)"></textarea>
-  <button class="btn" onclick="db.avisos=db.avisos||[];db.avisos.push({para:$('mm-para').value,texto:$('mm-txt').value,em:new Date().toISOString()});auditar('Mensagem em massa para '+$('mm-para').value);save();alert('Aviso enviado!');render()">Enviar aviso</button></div>
-  ${(db.avisos||[]).slice().reverse().map(a=>`<div class="card">📣 (${a.para}) ${a.texto}</div>`).join('')}`}
+  <button class="btn" onclick="enviarAviso()">Enviar aviso</button></div>
+  ${(db.avisos||[]).map(a=>`<div class="card">📣 (${a.para}) ${a.texto}<div class="mut">${new Date(a.created_at||a.em).toLocaleString('pt-BR')}</div></div>`).join('')}`}
  if(aba==='auditoria'){M.innerHTML='<h2>🧾 Histórico de ações dos colaboradores</h2>'+((db.auditoria||[]).slice().reverse().map(a=>`<div class="card"><b>${a.quem}</b> · ${a.acao}<div class="mut">${new Date(a.em).toLocaleString('pt-BR')}</div></div>`).join('')||'<div class="card">Nenhuma ação registrada ainda.</div>')}
  if(aba==='config'){M.innerHTML=`<h2>Configurações</h2><div class="card">
   <label>Taxa da plataforma (% só do frete)<input id="cf-taxa" type="number" value="${db.config.taxa}"></label>
@@ -138,9 +147,18 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <label>Área de atendimento<input id="cf-area" value="${db.config.area}"></label>
   <button class="btn" onclick="salvarConfig()">Salvar</button></div>`}
 }
+async function enviarAviso(){const texto=$('mm-txt').value.trim(),para=$('mm-para').value;
+ if(!texto)return alert('Escreva a mensagem primeiro.');
+ if(!cfg||!me.token)return alert('Entre com o login do servidor para enviar a mensagem geral.');
+ try{let r=await fetch(cfg.url+'/rest/v1/avisos',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({para,texto})});
+  let j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.msg))||('Erro '+r.status));
+  db.avisos=[j[0],...(db.avisos||[])];auditar('Mensagem em massa para '+para);save();alert('Aviso enviado! Já aparece no app.');render();
+ }catch(e){alert('Não enviou: '+e.message)}}
 function auditar(acao){db.auditoria=db.auditoria||[];db.auditoria.push({quem:me.nome,acao,em:new Date().toISOString()});save()}
 async function mudar(id,campo,valor){auditar('Alterou '+campo+' de '+id+' para '+valor);let u=db.users.find(x=>x.id===id);if(u)u[campo]=valor;save();
- if(cfg)await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({[campo]:valor})});
+ if(cfg){try{let r=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({[campo]:valor})});
+  let j=await r.json().catch(()=>null);if(!r.ok||!j||!j.length)throw new Error((j&&j.message)||'o servidor não confirmou');
+ }catch(e){alert('Não salvou no servidor: '+e.message);await carregarServidor()}}
  render()}
 async function responder(id){auditar('Respondeu chamado '+id);let t=db.tickets.find(x=>x.id===id);t.resposta=$('r-'+id).value;t.status='respondido';save();
  if(cfg)await fetch(cfg.url+'/rest/v1/tickets?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({resposta:t.resposta,status:'respondido'})});
