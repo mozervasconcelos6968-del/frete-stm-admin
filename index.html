@@ -52,7 +52,7 @@ async function entrar(){
  if(u.role==='colaborador'&&!u.ativo)return alert('Colaborador desativado pelo administrador.');
  me=u;mostrar();}
 async function carregarServidor(){const h={apikey:cfg.key,Authorization:'Bearer '+me.token};
- const get=async t=>(await (await fetch(cfg.url+'/rest/v1/'+t+'?select=*',{headers:h})).json());
+ const get=async t=>{let j=await (await fetch(cfg.url+'/rest/v1/'+t+'?select=*',{headers:h})).json().catch(()=>[]);return Array.isArray(j)?j:[]};
  db.users=await get('profiles');
  try{let bc=await (await fetch(cfg.url+'/rest/v1/config?chave=eq.banco&select=valor',{headers:h})).json();if(bc&&bc[0])db.banco=bc[0].valor||{}}catch(e){}db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');try{db.avisos=await get('avisos?order=created_at.desc')}catch(e){db.avisos=db.avisos||[]}}
 function mostrar(){$('login').style.display='none';$('app').style.display='block';
@@ -197,40 +197,25 @@ async function mudar(id,campo,valor){auditar('Alterou '+campo+' de '+id+' para '
 async function responder(id){auditar('Respondeu chamado '+id);let t=db.tickets.find(x=>x.id===id);t.resposta=$('r-'+id).value;t.status='respondido';save();
  if(cfg)await fetch(cfg.url+'/rest/v1/tickets?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({resposta:t.resposta,status:'respondido'})});
  render()}
-function novoColab(){auditar('Cadastrou colaborador '+$('ce').value);let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
- db.users.push({id:'c'+Date.now(),nome:$('cn').value,email:$('ce').value.trim().toLowerCase(),senha:$('cs').value,role:'colaborador',ativo:true,permissoes:p});save();render();
- alert('Colaborador cadastrado. No servidor ligado, ele também precisa criar a conta com esse e-mail e o administrador libera o papel colaborador.')}
-async function salvarBanco(){
- db.banco={banco:$('bc-banco').value.trim(),agencia:$('bc-agencia').value.trim(),conta:$('bc-conta').value.trim(),pix:$('bc-pix').value.trim()};
- save();
- if(!cfg||!me.token)return alert('Dados guardados neste aparelho. Entre com o login do servidor para salvar no servidor.');
- try{let r=await fetch(cfg.url+'/rest/v1/config',{method:'POST',
-   headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},
-   body:JSON.stringify({chave:'banco',valor:db.banco})});
-  if(!r.ok)throw new Error('banco '+r.status);
-  auditar('Salvou dados do banco');alert('Dados do banco salvos! ✅');
+async function novoColab(){
+ const nome=$('cn').value.trim(),email=$('ce').value.trim().toLowerCase(),senha=$('cs').value;
+ let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
+ if(!nome||!email.includes('@')||senha.length<6)return alert('Preencha nome, e-mail válido e senha com pelo menos 6 letras/números.');
+ if(!cfg)return alert('Entre com o login do servidor para cadastrar o colaborador.');
+ try{let r=await fetch(cfg.url+'/auth/v1/signup',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email,password:senha})});
+  let j=await r.json().catch(()=>null);
+  if(!r.ok||!j||!j.access_token)throw new Error('cadastro');
+  let uid=(j.user||{}).id;
+  let r2=await fetch(cfg.url+'/rest/v1/profiles',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+j.access_token,'Content-Type':'application/json',Prefer:'return=representation'},
+   body:JSON.stringify({id:uid,role:'colaborador',nome,ativo:true,permissoes:p,aprovado:true})});
+  if(!r2.ok)throw new Error('perfil');
+  auditar('Cadastrou colaborador '+email);await carregarServidor();render();
+  alert('Colaborador cadastrado! ✅ Ele entra neste painel com o e-mail e a senha que você cadastrou.');
+ }catch(e){alert('Não cadastrou. Confira se o e-mail já não tem conta e tente de novo.')}}
+async function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multaCliente:+$('cf-multa-cliente').value,multaMotorista:+$('cf-multa-motorista').value,area:$('cf-area').value,corPrincipal:$('cf-cor').value,acrescimoCartao:(db.config.acrescimoCartao??5),taxaIndicacao:+$('cf-taxa-ind').value,taxaFimDeSemana:+$('cf-taxa-fds').value};save();
+ if(cfg&&me.token){try{let valor={taxa:db.config.taxa/100,ajuda_por_pessoa:db.config.ajuda,limite_acerto:db.config.limite,multa_cliente_pct:db.config.multaCliente,multa_motorista_pct:db.config.multaMotorista,area:db.config.area,cor_principal:db.config.corPrincipal,acrescimo_cartao_pct:db.config.acrescimoCartao,taxa_indicacao_pct:db.config.taxaIndicacao,taxa_fim_de_semana_pct:db.config.taxaFimDeSemana};
+  let r=await fetch(cfg.url+'/rest/v1/config',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({chave:'regras',valor})});
+  if(!r.ok)throw new Error('config '+r.status);auditar('Salvou configurações');alert('Configurações salvas no servidor! ✅');
  }catch(e){alert('Não salvou. '+erroSimples(e))}}
-async function trocarAcesso(){
- const emailNovo=$('ac-email').value.trim().toLowerCase(),atual=$('ac-senha-atual').value,
-       nova=$('ac-senha-nova').value,conf=$('ac-senha-conf').value;
- if(!emailNovo&&!nova)return alert('Preencha o novo e-mail, a nova senha, ou os dois.');
- if(!atual)return alert('Digite sua senha atual para confirmar que é você.');
- if(nova&&nova.length<6)return alert('A nova senha precisa de pelo menos 6 letras/números.');
- if(nova&&nova!==conf)return alert('A nova senha e a confirmação estão diferentes. Confira e tente de novo.');
- if(emailNovo&&!emailNovo.includes('@'))return alert('Confira o novo e-mail: parece incompleto.');
- if(!cfg)return alert('Entre com o login do servidor para trocar o acesso.');
- try{ // confirma a senha atual entrando de novo
-  let r0=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',
-   headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:me.email,password:atual})});
-  let j0=await r0.json().catch(()=>null);
-  if(!r0.ok)throw new Error('senha atual errada');
-  const corpo={};if(emailNovo)corpo.email=emailNovo;if(nova)corpo.password=nova;
-  let r=await fetch(cfg.url+'/auth/v1/user',{method:'PUT',
-   headers:{apikey:cfg.key,Authorization:'Bearer '+j0.access_token,'Content-Type':'application/json'},body:JSON.stringify(corpo)});
-  if(!r.ok)throw new Error('troca '+r.status);
-  auditar('Trocou o próprio acesso (login/senha)');
-  alert('Acesso atualizado! ✅ '+(nova?'Da próxima vez, entre com a senha nova. ':'')+(emailNovo?'Se pedirem confirmação, confira o e-mail novo (e o spam).':''));
-  if(emailNovo)me.email=emailNovo;
- }catch(e){alert(e.message==='senha atual errada'?'Senha atual incorreta. Confira e tente de novo.':'Não trocou. '+erroSimples(e))}}
-function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multaCliente:+$('cf-multa-cliente').value,multaMotorista:+$('cf-multa-motorista').value,area:$('cf-area').value,corPrincipal:$('cf-cor').value,acrescimoCartao:(db.config.acrescimoCartao??5),taxaIndicacao:+$('cf-taxa-ind').value,taxaFimDeSemana:+$('cf-taxa-fds').value};save();alert('Configurações salvas.')}
+ else alert('Configurações salvas neste aparelho.')}
 </script></body></html>
