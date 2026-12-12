@@ -14,16 +14,14 @@ label{display:block;margin:6px 0}</style></head><body>
 <h2>Entrar</h2><p class="mut">Administrador e colaboradores entram com o login próprio. Cliente/motorista não têm acesso a este painel.</p>
 <input id="email" placeholder="E-mail"><input id="senha" type="password" placeholder="Senha">
 <button class="btn" style="width:100%" onclick="entrar()">Entrar</button>
+<p style="text-align:center"><a href="#" onclick="esqueciSenha();return false">Esqueci minha senha</a></p>
 <p class="mut" id="demoHint"></p>
-<details><summary>Ligar no servidor (Supabase)</summary>
-<input id="sbUrl" placeholder="URL do Supabase"><input id="sbKey" placeholder="Chave anon (pública)">
-<button class="btn ghost" onclick="ligarServidor()">Salvar e ligar</button>
-<p class="mut">A chave do Asaas NÃO entra aqui: ela fica como secret da Edge Function no Supabase.</p></details>
 </div></div>
 <div id="app" style="display:none"><nav id="nav"></nav><main id="main"></main></div>
 <script>
 const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace('.',',');
-let cfg=JSON.parse(localStorage.getItem('frete-admin-cfg')||'null');
+const SB_EMBED={url:'',key:''}; // servidor embutido (URL + chave anon pública) — sem configuração manual
+let cfg=SB_EMBED.url?SB_EMBED:null;
 let db=JSON.parse(localStorage.getItem('frete-admin-demo')||'null')||{users:[
  {id:'admin',nome:'Administrador',email:'admin@frete.stm',senha:'admin123',role:'admin',ativo:true,permissoes:{suporte:1,mensagens:1,aprovar:1,bloquear:1,financeiro:1}}],
  fretes:[],tickets:[],msgs:[],payouts:[],cupons:[],auditoria:[],avisos:[],config:{taxa:20,ajuda:50,limite:100,multaCliente:50,multaMotorista:30,area:'Santarém e região',corPrincipal:'#0A1C56',acrescimoCartao:5,taxaIndicacao:10,taxaFimDeSemana:5}};
@@ -32,7 +30,14 @@ let me=null,aba='visao';
 const save=()=>localStorage.setItem('frete-admin-demo',JSON.stringify(db));
 const pode=p=>me&&(me.role==='admin'||(me.ativo&&me.permissoes&&me.permissoes[p]));
 $('demoHint').textContent=cfg?'':'Login inicial: admin@frete.stm / admin123 — troque a senha depois de entrar.';
-function ligarServidor(){cfg={url:$('sbUrl').value.replace(/\/+$/,''),key:$('sbKey').value};localStorage.setItem('frete-admin-cfg',JSON.stringify(cfg));location.reload()}
+async function esqueciSenha(){
+ const email=$('email').value.trim().toLowerCase();
+ if(!email||!email.includes('@'))return alert('Digite seu e-mail no campo E-mail e toque de novo em Esqueci minha senha.');
+ if(!cfg)return alert('A recuperação por e-mail entra junto com o servidor. Por enquanto, fale com o administrador.');
+ try{let r=await fetch(cfg.url+'/auth/v1/recover',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email})});
+  if(!r.ok){let j=await r.json().catch(()=>({}));throw new Error(j.msg||j.message||'não enviou')}
+  alert('E-mail enviado! Se este e-mail tiver conta, você recebe um link para criar uma nova senha. Confira também o spam.');
+ }catch(e){alert(e.message)}}
 async function entrar(){
  if(cfg){try{let r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('senha').value})});
   let j=await r.json();if(!r.ok)throw new Error(j.error_description||'login falhou');
