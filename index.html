@@ -72,6 +72,13 @@ async function criarCupom(){const codigo=$('cup-cod').value.trim().toUpperCase()
  catch(e){avisoInterno('Não criou. Confira se esse código já não existe.')}}
 async function removerCupom(id,codigo){try{await fetch(cfg.url+'/rest/v1/cupons?id=eq.'+id,{method:'DELETE',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token}});
  await carregarServidor();render();avisoInterno('Cupom '+codigo+' removido.')}catch(e){avisoInterno('Não removeu. Tente de novo.')}}
+async function editarCupom(id,codigo){const pct=+$('pct-'+id).value;if(!pct)return avisoInterno('Escreva a % de desconto.');
+ try{const r=await fetch(cfg.url+'/rest/v1/cupons?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({pct})});
+  if(!r.ok)throw new Error('falhou');await carregarServidor();render();avisoInterno('✅ Cupom '+codigo+' agora é '+pct+'%.');}
+ catch(e){avisoInterno('Não salvou. Tente de novo.')}}
+async function alternarCupom(id,codigo,ativar){try{const r=await fetch(cfg.url+'/rest/v1/cupons?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({ativo:ativar})});
+  if(!r.ok)throw new Error('falhou');await carregarServidor();render();avisoInterno(ativar?'✅ Cupom '+codigo+' ativado.':'Cupom '+codigo+' desativado.');}
+ catch(e){avisoInterno('Não salvou. Tente de novo.')}}
 function mostrar(){$('login').style.display='none';$('app').style.display='block';
  $('quem').textContent=(me.role==='admin'?'Administrador':me.nome+' · Colaborador');render()}
 function abas(){let a=[['visao','Visão geral']];
@@ -103,7 +110,7 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   ${pode('aprovar')&&((u.verificacao_facial||'pendente')==='pendente')?`<button class="btn" onclick="mudar('${u.id}','verificacao_facial','aprovada')">✅ Aprovar verificação facial</button><button class="btn ghost" onclick="mudar('${u.id}','verificacao_facial','recusada')">Recusar verificação</button>`:''}`:''}
   ${pode('bloquear')?`<button class="btn ghost" onclick="mudar('${u.id}','bloqueado',${!u.bloqueado})">${u.bloqueado?'🔓 Desbloquear':'🔒 Bloquear'}</button>`:''}</div>`).join('')||'<div class="card">Nenhum cadastro ainda.</div>')}
  if(aba==='fretes'){M.innerHTML='<h2>Fretes</h2>'+(db.fretes.map(f=>`<div class="card"><b>${f.veiculo||''}</b> <span class="tag">${f.status}</span>
-  <div>📍 ${f.coleta||''} → 🏁 ${f.entrega||''}</div><div class="mut">Valor ${brl(f.valor_final||f.valorFinal||f.oferta)} · ajuda ${f.ajudantes||0} pessoa(s)${pode('financeiro')?' · sua taxa '+brl(taxa(f)):''}</div>
+  <div>📍 ${f.coleta||''} → 🏁 ${f.entrega||''}</div>${f.tipo_carga?`<div>📦 Tipo de carga: <b>${f.tipo_carga}</b></div>`:''}<div class="mut">Valor ${brl(f.valor_final||f.valorFinal||f.oferta)} · ajuda ${f.ajudantes||0} pessoa(s)${pode('financeiro')?' · sua taxa '+brl(taxa(f)):''}</div>
   <button class="btn ghost" onclick="verFotosFrete('${f.id}')">📸 Ver fotos do frete</button></div>`).join('')||'<div class="card">Nenhum frete ainda.</div>')}
  if(aba==='suporte'){M.innerHTML='<h2>Chamados de suporte</h2>'+(db.tickets.map(t=>`<div class="card"><b>${t.assunto}</b> <span class="tag">${t.status}</span>
   <div>${t.mensagem}</div>${t.resposta?'<div>💬 '+t.resposta+'</div>':`<textarea id="r-${t.id}" placeholder="Resposta (aparece no app da pessoa)"></textarea>
@@ -149,7 +156,13 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <div class="card"><div class="mut">Semana</div><div class="big">${brl(soma(7))}</div></div>
   <div class="card"><div class="mut">Mês</div><div class="big">${brl(soma(30))}</div></div></div>`}
  if(aba==='cupons'){M.innerHTML=`<h2>🎟️ Promoções e cupons</h2>
-  ${(db.cupons||[]).map(c=>`<div class="card"><b>${c.codigo}</b> · ${c.pct}% de desconto <button class="btn ghost" onclick="removerCupom('${c.id}','${c.codigo}')">Remover</button></div>`).join('')||'<div class="card">Nenhum cupom ainda.</div>'}
+  <p class="mut">${(db.cupons||[]).length} cupom(ns) cadastrado(s) no servidor.</p>
+  ${(db.cupons||[]).map(c=>`<div class="card"><b>${c.codigo}</b> · ${c.pct}% de desconto · ${c.ativo===false?'⚪ desativado':'🟢 ativo'}
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+   <input id="pct-${c.id}" type="number" value="${c.pct}" style="width:90px" title="% de desconto">
+   <button class="btn ghost" onclick="editarCupom('${c.id}','${c.codigo}')">Salvar %</button>
+   <button class="btn ghost" onclick="alternarCupom('${c.id}','${c.codigo}',${c.ativo===false})">${c.ativo===false?'Ativar':'Desativar'}</button>
+   <button class="btn ghost" onclick="removerCupom('${c.id}','${c.codigo}')">Excluir</button></div></div>`).join('')||'<div class="card">Nenhum cupom ainda.</div>'}
   <div class="card"><input id="cup-cod" placeholder="Código (ex.: FRETE10)"><input id="cup-pct" type="number" placeholder="% de desconto">
   <button class="btn" onclick="criarCupom()">Criar cupom</button>
   <p class="mut">O cliente digita o código na tela de pedir o frete, em “Cupom de desconto”, e toca em Aplicar.</p></div>`}
