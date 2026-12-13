@@ -33,28 +33,28 @@ const pode=p=>me&&(me.role==='admin'||(me.ativo&&me.permissoes&&me.permissoes[p]
 $('demoHint').textContent=cfg?'':'Login inicial: admin@frete.stm / admin123 — troque a senha depois de entrar.';
 async function esqueciSenha(){
  const email=$('email').value.trim().toLowerCase();
- if(!email||!email.includes('@'))return alert('Digite seu e-mail no campo E-mail e toque de novo em Esqueci minha senha.');
- if(!cfg)return alert('A recuperação por e-mail entra junto com o servidor. Por enquanto, fale com o administrador.');
+ if(!email||!email.includes('@'))return avisoInterno('Digite seu e-mail no campo E-mail e toque de novo em Esqueci minha senha.');
+ if(!cfg)return avisoInterno('A recuperação por e-mail entra junto com o servidor. Por enquanto, fale com o administrador.');
  try{let r=await fetch(cfg.url+'/auth/v1/recover',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email})});
   if(!r.ok)throw new Error('não enviou')
-  alert('E-mail enviado! Se este e-mail tiver conta, você recebe um link para criar uma nova senha. Confira também o spam.');
- }catch(e){alert(e.message)}}
+  avisoInterno('E-mail enviado! Se este e-mail tiver conta, você recebe um link para criar uma nova senha. Confira também o spam.');
+ }catch(e){avisoInterno(e.message)}}
 async function entrar(){
  if(cfg){try{let r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('senha').value})});
   let j=await r.json();if(!r.ok)throw new Error('login falhou');
   let pr=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+j.user.id+'&select=*',{headers:{apikey:cfg.key,Authorization:'Bearer '+j.access_token}});
-  let p=(await pr.json())[0];if(!p||!['admin','colaborador'].includes(p.role))return alert('Este login não é do painel administrador.');
-  if(p.role==='colaborador'&&!p.ativo)return alert('Colaborador desativado pelo administrador.');
+  let p=(await pr.json())[0];if(!p||!['admin','colaborador'].includes(p.role))return avisoInterno('Este login não é do painel administrador.');
+  if(p.role==='colaborador'&&!p.ativo)return avisoInterno('Colaborador desativado pelo administrador.');
   me={...p,token:j.access_token};await carregarServidor();setInterval(async()=>{try{await carregarServidor();render()}catch(e){}},20000);return mostrar();
- }catch(e){return alert(erroSimples(e))}}
+ }catch(e){return avisoInterno(erroSimples(e))}}
  let u=db.users.find(x=>x.email===$('email').value.trim().toLowerCase()&&x.senha===$('senha').value&&['admin','colaborador'].includes(x.role));
- if(!u)return alert('E-mail ou senha incorretos (ou login sem acesso ao painel).');
- if(u.role==='colaborador'&&!u.ativo)return alert('Colaborador desativado pelo administrador.');
+ if(!u)return avisoInterno('E-mail ou senha incorretos (ou login sem acesso ao painel).');
+ if(u.role==='colaborador'&&!u.ativo)return avisoInterno('Colaborador desativado pelo administrador.');
  me=u;mostrar();}
 async function carregarServidor(){const h={apikey:cfg.key,Authorization:'Bearer '+me.token};
  const get=async t=>{let j=await (await fetch(cfg.url+'/rest/v1/'+t+'?select=*',{headers:h})).json().catch(()=>[]);return Array.isArray(j)?j:[]};
  db.users=await get('profiles');
- try{let bc=await (await fetch(cfg.url+'/rest/v1/config?chave=eq.banco&select=valor',{headers:h})).json();if(bc&&bc[0])db.banco=bc[0].valor||{}}catch(e){}db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');try{db.avisos=await get('avisos?order=created_at.desc')}catch(e){db.avisos=db.avisos||[]}}
+ try{let bc=await (await fetch(cfg.url+'/rest/v1/config?chave=eq.banco&select=valor',{headers:h})).json();if(bc&&bc[0])db.banco=bc[0].valor||{}}catch(e){}db.fretes=await get('fretes');db.cupons=await get('cupons');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');try{db.avisos=await get('avisos?order=created_at.desc')}catch(e){db.avisos=db.avisos||[]}}
 async function verFotosFrete(id){const f=db.fretes.find(x=>x.id===id);if(!f)return;
  const fotos=[['Foto 1 — carga no local da coleta',f.foto_coleta_url],['Foto 2 — carga carregada no veículo',f.foto_carregada_url],['Foto 3 — chegada no local da entrega',f.foto_chegada_entrega_url],['Foto 4 — carga entregue',f.foto_entrega_url]];
  let html='<h2>📸 Fotos do frete</h2><p class="mut">'+(f.coleta||'')+' → '+(f.entrega||'')+'</p>';
@@ -65,6 +65,13 @@ async function verFotosFrete(id){const f=db.fretes.find(x=>x.id===id);if(!f)retu
   catch(e){html+='<div class="card"><b>'+lb+'</b><br>Não abriu.'}
   html+='</div>';}
  html+='<button class="btn" onclick="render()">← Voltar</button>';$('main').innerHTML=html}
+async function criarCupom(){const codigo=$('cup-cod').value.trim().toUpperCase(),pct=+$('cup-pct').value;
+ if(!codigo||!pct)return avisoInterno('Escreva o código e a % de desconto.');
+ try{const r=await fetch(cfg.url+'/rest/v1/cupons',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({codigo,pct})});
+  if(!r.ok)throw new Error('falhou');await carregarServidor();render();avisoInterno('✅ Cupom '+codigo+' criado! Já vale no aplicativo.');}
+ catch(e){avisoInterno('Não criou. Confira se esse código já não existe.')}}
+async function removerCupom(id,codigo){try{await fetch(cfg.url+'/rest/v1/cupons?id=eq.'+id,{method:'DELETE',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token}});
+ await carregarServidor();render();avisoInterno('Cupom '+codigo+' removido.')}catch(e){avisoInterno('Não removeu. Tente de novo.')}}
 function mostrar(){$('login').style.display='none';$('app').style.display='block';
  $('quem').textContent=(me.role==='admin'?'Administrador':me.nome+' · Colaborador');render()}
 function abas(){let a=[['visao','Visão geral']];
@@ -142,9 +149,10 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <div class="card"><div class="mut">Semana</div><div class="big">${brl(soma(7))}</div></div>
   <div class="card"><div class="mut">Mês</div><div class="big">${brl(soma(30))}</div></div></div>`}
  if(aba==='cupons'){M.innerHTML=`<h2>🎟️ Promoções e cupons</h2>
-  ${(db.cupons||[]).map((c,i)=>`<div class="card"><b>${c.codigo}</b> · ${c.pct}% de desconto <button class="btn ghost" onclick="db.cupons.splice(${i},1);auditar('Removeu cupom ${c.codigo}');save();render()">Remover</button></div>`).join('')}
+  ${(db.cupons||[]).map(c=>`<div class="card"><b>${c.codigo}</b> · ${c.pct}% de desconto <button class="btn ghost" onclick="removerCupom('${c.id}','${c.codigo}')">Remover</button></div>`).join('')||'<div class="card">Nenhum cupom ainda.</div>'}
   <div class="card"><input id="cup-cod" placeholder="Código (ex.: FRETE10)"><input id="cup-pct" type="number" placeholder="% de desconto">
-  <button class="btn" onclick="db.cupons=db.cupons||[];db.cupons.push({codigo:$('cup-cod').value.toUpperCase(),pct:+$('cup-pct').value});auditar('Criou cupom '+$('cup-cod').value);save();render()">Criar cupom</button></div>`}
+  <button class="btn" onclick="criarCupom()">Criar cupom</button>
+  <p class="mut">O cliente digita o código na tela de pedir o frete, em “Cupom de desconto”, e toca em Aplicar.</p></div>`}
  if(aba==='massa'){M.innerHTML=`<h2>📣 Mensagem em massa</h2><div class="card">
   <select id="mm-para"><option value="motorista">Para motoristas</option><option value="cliente">Para clientes</option><option value="todos">Para todos</option></select>
   <textarea id="mm-txt" placeholder="Mensagem (chega como aviso no app)"></textarea>
@@ -181,12 +189,12 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <p class="mut">Preencha só o que quer trocar (e-mail, senha, ou os dois). A senha atual é pedida para confirmar que é você.</p></div>`}
 }
 async function enviarAviso(){const texto=$('mm-txt').value.trim(),para=$('mm-para').value;
- if(!texto)return alert('Escreva a mensagem primeiro.');
- if(!cfg||!me.token)return alert('Entre com o login do servidor para enviar a mensagem geral.');
+ if(!texto)return avisoInterno('Escreva a mensagem primeiro.');
+ if(!cfg||!me.token)return avisoInterno('Entre com o login do servidor para enviar a mensagem geral.');
  try{let r=await fetch(cfg.url+'/rest/v1/avisos',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({para,texto})});
   let j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.msg))||('Erro '+r.status));
-  db.avisos=[j[0],...(db.avisos||[])];auditar('Mensagem em massa para '+para);save();alert('Aviso enviado! Já aparece no app.');render();
- }catch(e){alert('Não enviou. '+erroSimples(e))}}
+  db.avisos=[j[0],...(db.avisos||[])];auditar('Mensagem em massa para '+para);save();avisoInterno('✅ Aviso enviado para o aplicativo');render();
+ }catch(e){avisoInterno('Não enviou. '+erroSimples(e))}}
 async function urlFoto(path){
  if(!path)return null;
  if(/^https?:\/\//.test(path))return path;
@@ -213,7 +221,7 @@ function auditar(acao){db.auditoria=db.auditoria||[];db.auditoria.push({quem:me.
 async function mudar(id,campo,valor){auditar('Alterou '+campo+' de '+id+' para '+valor);let u=db.users.find(x=>x.id===id);if(u)u[campo]=valor;save();
  if(cfg){try{let r=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify({[campo]:valor})});
   let j=await r.json().catch(()=>null);if(!r.ok||!j||!j.length)throw new Error((j&&j.message)||'o servidor não confirmou');
- }catch(e){alert('Não salvou. '+erroSimples(e));await carregarServidor()}}
+ }catch(e){avisoInterno('Não salvou. '+erroSimples(e));await carregarServidor()}}
  render()}
 async function responder(id){auditar('Respondeu chamado '+id);let t=db.tickets.find(x=>x.id===id);t.resposta=$('r-'+id).value;t.status='respondido';save();
  if(cfg)await fetch(cfg.url+'/rest/v1/tickets?id=eq.'+id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({resposta:t.resposta,status:'respondido'})});
@@ -221,8 +229,8 @@ async function responder(id){auditar('Respondeu chamado '+id);let t=db.tickets.f
 async function novoColab(){
  const nome=$('cn').value.trim(),email=$('ce').value.trim().toLowerCase(),senha=$('cs').value;
  let p={};['suporte','mensagens','aprovar','bloquear','financeiro'].forEach(k=>p[k]=$('cp-'+k).checked?1:0);
- if(!nome||!email.includes('@')||senha.length<6)return alert('Preencha nome, e-mail válido e senha com pelo menos 6 letras/números.');
- if(!cfg)return alert('Entre com o login do servidor para cadastrar o colaborador.');
+ if(!nome||!email.includes('@')||senha.length<6)return avisoInterno('Preencha nome, e-mail válido e senha com pelo menos 6 letras/números.');
+ if(!cfg)return avisoInterno('Entre com o login do servidor para cadastrar o colaborador.');
  try{let r=await fetch(cfg.url+'/auth/v1/signup',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email,password:senha})});
   let j=await r.json().catch(()=>null);
   if(!r.ok||!j||!j.access_token)throw new Error('cadastro');
@@ -231,12 +239,14 @@ async function novoColab(){
    body:JSON.stringify({id:uid,role:'colaborador',nome,ativo:true,permissoes:p,aprovado:true})});
   if(!r2.ok)throw new Error('perfil');
   auditar('Cadastrou colaborador '+email);await carregarServidor();render();
-  alert('Colaborador cadastrado! ✅ Ele entra neste painel com o e-mail e a senha que você cadastrou.');
- }catch(e){alert('Não cadastrou. Confira se o e-mail já não tem conta e tente de novo.')}}
+  avisoInterno('Colaborador cadastrado! ✅ Ele entra neste painel com o e-mail e a senha que você cadastrou.');
+ }catch(e){avisoInterno('Não cadastrou. Confira se o e-mail já não tem conta e tente de novo.')}}
 async function salvarConfig(){db.config={taxa:+$('cf-taxa').value,ajuda:+$('cf-ajuda').value,limite:+$('cf-limite').value,multaCliente:+$('cf-multa-cliente').value,multaMotorista:+$('cf-multa-motorista').value,area:$('cf-area').value,corPrincipal:$('cf-cor').value,acrescimoCartao:(db.config.acrescimoCartao??5),taxaIndicacao:+$('cf-taxa-ind').value,taxaFimDeSemana:+$('cf-taxa-fds').value};save();
  if(cfg&&me.token){try{let valor={taxa:db.config.taxa/100,ajuda_por_pessoa:db.config.ajuda,limite_acerto:db.config.limite,multa_cliente_pct:db.config.multaCliente,multa_motorista_pct:db.config.multaMotorista,area:db.config.area,cor_principal:db.config.corPrincipal,acrescimo_cartao_pct:db.config.acrescimoCartao,taxa_indicacao_pct:db.config.taxaIndicacao,taxa_fim_de_semana_pct:db.config.taxaFimDeSemana};
   let r=await fetch(cfg.url+'/rest/v1/config',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({chave:'regras',valor})});
-  if(!r.ok)throw new Error('config '+r.status);auditar('Salvou configurações');alert('Configurações salvas no servidor! ✅');
- }catch(e){alert('Não salvou. '+erroSimples(e))}}
- else alert('Configurações salvas neste aparelho.')}
-</script></body></html>
+  if(!r.ok)throw new Error('config '+r.status);auditar('Salvou configurações');avisoInterno('Configurações salvas no servidor! ✅');
+ }catch(e){avisoInterno('Não salvou. '+erroSimples(e))}}
+ else avisoInterno('Configurações salvas neste aparelho.')}
+</script><div id="toast" style="display:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0A1C56;color:#fff;padding:14px 22px;border-radius:14px;font-weight:700;box-shadow:0 8px 30px rgba(0,0,0,.35);z-index:9999;max-width:90%;text-align:center"></div>
+<script>function avisoInterno(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',4000)}</script>
+</body></html>
