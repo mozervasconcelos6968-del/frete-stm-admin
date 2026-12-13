@@ -45,7 +45,7 @@ async function entrar(){
   let pr=await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+j.user.id+'&select=*',{headers:{apikey:cfg.key,Authorization:'Bearer '+j.access_token}});
   let p=(await pr.json())[0];if(!p||!['admin','colaborador'].includes(p.role))return avisoInterno('Este login não é do painel administrador.');
   if(p.role==='colaborador'&&!p.ativo)return avisoInterno('Colaborador desativado pelo administrador.');
-  me={...p,token:j.access_token};await carregarServidor();setInterval(async()=>{try{await carregarServidor();render()}catch(e){}},20000);return mostrar();
+  me={...p,token:j.access_token};await carregarServidor();setInterval(async()=>{try{await carregarServidor();const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName))return;render()}catch(e){}},20000);return mostrar();
  }catch(e){return avisoInterno(erroSimples(e))}}
  let u=db.users.find(x=>x.email===$('email').value.trim().toLowerCase()&&x.senha===$('senha').value&&['admin','colaborador'].includes(x.role));
  if(!u)return avisoInterno('E-mail ou senha incorretos (ou login sem acesso ao painel).');
@@ -88,7 +88,9 @@ function abas(){let a=[['visao','Visão geral']];
  if(pode('financeiro'))a.push(['financeiro','Financeiro']);
  if(pode('financeiro'))a.push(['relatorio','📊 Relatórios']); if(me.role==='admin')a.push(['cupons','🎟️ Cupons'],['massa','📣 Mensagem em massa'],['colaboradores','Colaboradores'],['auditoria','🧾 Auditoria'],['config','Configurações']);
  a.push(['sair','Sair']);return a}
-function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba===k?'on':''}" onclick="aba='${k}';render()">${l}</button>`).join('');
+function render(){const _vals={},_foco=document.activeElement&&document.activeElement.id;
+ document.querySelectorAll('input,textarea,select').forEach(el=>{if(el.id)_vals[el.id]=el.value});
+ $('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba===k?'on':''}" onclick="aba='${k}';render()">${l}</button>`).join('');
  const M=$('main');const concl=db.fretes.filter(f=>f.status==='concluido');
  const taxa=f=>Math.round((f.valor_final||f.valorFinal||f.oferta||0)*.2*100)/100;
  if(aba==='sair'){location.reload();return}
@@ -200,7 +202,29 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   <label>Confirmar nova senha<input id="ac-senha-conf" type="password" placeholder="Repita a nova senha"></label>
   <button class="btn" onclick="trocarAcesso()">Salvar novo acesso</button>
   <p class="mut">Preencha só o que quer trocar (e-mail, senha, ou os dois). A senha atual é pedida para confirmar que é você.</p></div>`}
-}
+ document.querySelectorAll('input,textarea,select').forEach(el=>{if(el.id&&_vals[el.id]!==undefined&&el.value!==_vals[el.id]&&!el.disabled)el.value=_vals[el.id]});
+ if(_foco){const el=document.getElementById(_foco);if(el&&/INPUT|TEXTAREA|SELECT/.test(el.tagName)){el.focus();try{el.setSelectionRange(el.value.length,el.value.length)}catch(e){}}}}
+async function salvarBanco(){const banco={banco:$('bc-banco').value.trim(),agencia:$('bc-agencia').value.trim(),conta:$('bc-conta').value.trim(),pix:$('bc-pix').value.trim()};
+ if(!cfg||!me.token)return avisoInterno('Entre com o login do servidor para salvar.');
+ try{const r=await fetch(cfg.url+'/rest/v1/config',{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json',Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({chave:'banco',valor:banco})});
+  if(!r.ok)throw new Error('falhou');db.banco=banco;avisoInterno('✅ Dados do banco salvos no servidor.');}
+ catch(e){avisoInterno('Não salvou. Tente de novo.')}}
+async function trocarAcesso(){const novoEmail=$('ac-email').value.trim().toLowerCase(),senhaAtual=$('ac-senha-atual').value,
+ novaSenha=$('ac-senha-nova').value,conf=$('ac-senha-conf').value;
+ if(!novoEmail&&!novaSenha)return avisoInterno('Escreva o novo e-mail ou a nova senha.');
+ if(novoEmail&&!novoEmail.includes('@'))return avisoInterno('Confira o novo e-mail.');
+ if(novaSenha&&novaSenha.length<6)return avisoInterno('A nova senha precisa de pelo menos 6 letras/números.');
+ if(novaSenha&&novaSenha!==conf)return avisoInterno('A confirmação da nova senha não bate.');
+ if(!senhaAtual)return avisoInterno('Escreva sua senha atual para confirmar que é você.');
+ if(!cfg||!me.token)return avisoInterno('Entre com o login do servidor para trocar o acesso.');
+ try{const confere=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:me.email,password:senhaAtual})});
+  if(!confere.ok)return avisoInterno('Senha atual incorreta. Confira e tente de novo.');
+  const corpo={};if(novoEmail)corpo.email=novoEmail;if(novaSenha)corpo.password=novaSenha;
+  const r=await fetch(cfg.url+'/auth/v1/user',{method:'PUT',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify(corpo)});
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.msg)||'falhou');
+  if(novoEmail){me.email=novoEmail;await fetch(cfg.url+'/rest/v1/profiles?id=eq.'+me.id,{method:'PATCH',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({email:novoEmail})});}
+  avisoInterno('✅ Acesso salvo! '+(novoEmail?'Seu e-mail de login agora é '+novoEmail+'. ':'')+(novaSenha?'Senha trocada.':''));render();}
+ catch(e){avisoInterno('Não salvou. '+erroSimples(e))}}
 async function enviarAviso(){const texto=$('mm-txt').value.trim(),para=$('mm-para').value;
  if(!texto)return avisoInterno('Escreva a mensagem primeiro.');
  if(!cfg||!me.token)return avisoInterno('Entre com o login do servidor para enviar a mensagem geral.');
