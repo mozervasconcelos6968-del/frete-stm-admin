@@ -8,7 +8,7 @@ main{padding:0 16px 40px;max-width:1000px;margin:auto}.card{background:#fff;bord
 .btn{background:#F5B700;color:#0A1C56;border:0;border-radius:15px;padding:12px 18px;font-weight:800;cursor:pointer;margin:3px;box-shadow:0 6px 14px rgba(245,183,0,.35)}.ghost{background:#fff;border:1.5px solid #E3E8F2;color:#0A1C56;box-shadow:none}
 input,select,textarea{width:100%;padding:13px;border:1px solid #E3E8F2;border-radius:15px;margin:5px 0;box-sizing:border-box;font:inherit}
 .mut{color:#66708C}.tag{background:#E8EEFF;color:#12297A;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800}
-label{display:block;margin:6px 0}</style></head><body>
+label{display:block;margin:6px 0}</style><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body>
 <header><img src="logo.webp" alt="Frete STM" style="height:54px;border-radius:12px;vertical-align:middle;margin-right:10px"><b>FRETE <span>STM</span> · Painel do Administrador</b><div id="quem" class="mut" style="color:#D6DEFF"></div></header>
 <div id="login" style="max-width:420px;margin:30px auto;padding:16px"><div class="card">
 <h2>Entrar</h2><p class="mut">Administrador e colaboradores entram com o login próprio. Cliente/motorista não têm acesso a este painel.</p>
@@ -55,6 +55,16 @@ async function carregarServidor(){const h={apikey:cfg.key,Authorization:'Bearer 
  const get=async t=>{let j=await (await fetch(cfg.url+'/rest/v1/'+t+'?select=*',{headers:h})).json().catch(()=>[]);return Array.isArray(j)?j:[]};
  db.users=await get('profiles');
  try{let bc=await (await fetch(cfg.url+'/rest/v1/config?chave=eq.banco&select=valor',{headers:h})).json();if(bc&&bc[0])db.banco=bc[0].valor||{}}catch(e){}db.fretes=await get('fretes');db.tickets=await get('tickets');db.msgs=await get('mensagens');db.payouts=await get('payouts');try{db.avisos=await get('avisos?order=created_at.desc')}catch(e){db.avisos=db.avisos||[]}}
+async function verFotosFrete(id){const f=db.fretes.find(x=>x.id===id);if(!f)return;
+ const fotos=[['Foto 1 — carga no local da coleta',f.foto_coleta_url],['Foto 2 — carga carregada no veículo',f.foto_carregada_url],['Foto 3 — chegada no local da entrega',f.foto_chegada_entrega_url],['Foto 4 — carga entregue',f.foto_entrega_url]];
+ let html='<h2>📸 Fotos do frete</h2><p class="mut">'+(f.coleta||'')+' → '+(f.entrega||'')+'</p>';
+ for(const [lb,path] of fotos){ if(!path){html+='<div class="card">'+lb+': <b>sem foto</b></div>';continue;}
+  try{const r=await fetch(cfg.url+'/storage/v1/object/sign/documentos/'+path,{method:'POST',headers:{apikey:cfg.key,Authorization:'Bearer '+me.token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:3600})});
+   const j=await r.json(); const u=j.signedURL?cfg.url+'/storage/v1'+j.signedURL:null;
+   html+='<div class="card"><b>'+lb+'</b>'+(u?'<br><img src="'+u+'" style="max-width:100%;border-radius:12px;margin-top:8px">':'<br>Não abriu.');}
+  catch(e){html+='<div class="card"><b>'+lb+'</b><br>Não abriu.'}
+  html+='</div>';}
+ html+='<button class="btn" onclick="render()">← Voltar</button>';$('main').innerHTML=html}
 function mostrar(){$('login').style.display='none';$('app').style.display='block';
  $('quem').textContent=(me.role==='admin'?'Administrador':me.nome+' · Colaborador');render()}
 function abas(){let a=[['visao','Visão geral']];
@@ -86,7 +96,8 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   ${pode('aprovar')&&((u.verificacao_facial||'pendente')==='pendente')?`<button class="btn" onclick="mudar('${u.id}','verificacao_facial','aprovada')">✅ Aprovar verificação facial</button><button class="btn ghost" onclick="mudar('${u.id}','verificacao_facial','recusada')">Recusar verificação</button>`:''}`:''}
   ${pode('bloquear')?`<button class="btn ghost" onclick="mudar('${u.id}','bloqueado',${!u.bloqueado})">${u.bloqueado?'🔓 Desbloquear':'🔒 Bloquear'}</button>`:''}</div>`).join('')||'<div class="card">Nenhum cadastro ainda.</div>')}
  if(aba==='fretes'){M.innerHTML='<h2>Fretes</h2>'+(db.fretes.map(f=>`<div class="card"><b>${f.veiculo||''}</b> <span class="tag">${f.status}</span>
-  <div>📍 ${f.coleta||''} → 🏁 ${f.entrega||''}</div><div class="mut">Valor ${brl(f.valor_final||f.valorFinal||f.oferta)} · ajuda ${f.ajudantes||0} pessoa(s)${pode('financeiro')?' · sua taxa '+brl(taxa(f)):''}</div></div>`).join('')||'<div class="card">Nenhum frete ainda.</div>')}
+  <div>📍 ${f.coleta||''} → 🏁 ${f.entrega||''}</div><div class="mut">Valor ${brl(f.valor_final||f.valorFinal||f.oferta)} · ajuda ${f.ajudantes||0} pessoa(s)${pode('financeiro')?' · sua taxa '+brl(taxa(f)):''}</div>
+  <button class="btn ghost" onclick="verFotosFrete('${f.id}')">📸 Ver fotos do frete</button></div>`).join('')||'<div class="card">Nenhum frete ainda.</div>')}
  if(aba==='suporte'){M.innerHTML='<h2>Chamados de suporte</h2>'+(db.tickets.map(t=>`<div class="card"><b>${t.assunto}</b> <span class="tag">${t.status}</span>
   <div>${t.mensagem}</div>${t.resposta?'<div>💬 '+t.resposta+'</div>':`<textarea id="r-${t.id}" placeholder="Resposta (aparece no app da pessoa)"></textarea>
   <button class="btn" onclick="responder('${t.id}')">Responder no app</button>`}</div>`).join('')||'<div class="card">Nenhum chamado.</div>')}
@@ -103,9 +114,19 @@ function render(){$('nav').innerHTML=abas().map(([k,l])=>`<button class="${aba==
   ${[['suporte','Responder suporte/chamados'],['mensagens','Responder mensagens'],['aprovar','Aprovar cadastros (motoristas/clientes)'],['bloquear','Bloquear/desbloquear motoristas e clientes'],['financeiro','Ver financeiro']].map(([k,l])=>`<label><input type="checkbox" id="cp-${k}" style="width:auto"> ${l}</label>`).join('')}
   <button class="btn" onclick="novoColab()">Cadastrar colaborador</button></div>`}
  if(aba==='mapa'){const on=db.users.filter(u=>u.role==='motorista'&&u.online);
-  M.innerHTML=`<h2>🗺️ Mapa ao vivo</h2><div class="card"><iframe style="width:100%;height:420px;border:0;border-radius:12px" src="https://www.openstreetmap.org/export/embed.html?bbox=-54.78%2C-2.50%2C-54.63%2C-2.38&layer=mapnik"></iframe>
-  <p class="mut">Motoristas online: <b>${on.length}</b> · Fretes em andamento: <b>${db.fretes.filter(f=>['aceito','coletando','entregando'].includes(f.status)).length}</b></p>
-  ${on.map(u=>`<div>🟢 ${u.nome} · ${u.veiculo||''}${u.coords?' · '+u.coords.lat.toFixed(4)+', '+u.coords.lng.toFixed(4):''}${u.voltando?' · 🔙 voltando':''}</div>`).join('')||'<div class="mut">Nenhum motorista online agora.</div>'}</div>`}
+  const andamento=db.fretes.filter(f=>['aceito','coletando','entregando'].includes(f.status));
+  M.innerHTML=`<h2>🗺️ Mapa ao vivo</h2><div class="card"><div id="mapaVivo" style="width:100%;height:420px;border-radius:12px"></div>
+  <p class="mut">Motoristas online: <b>${on.length}</b> · Fretes em andamento: <b>${andamento.length}</b> · atualiza sozinho</p>
+  ${on.map(u=>`<div>🟢 ${u.nome} · ${u.veiculo||''}${u.coords&&u.coords.em?' · posição às '+new Date(u.coords.em).toLocaleTimeString('pt-BR'):''}${u.voltando?' · 🔙 voltando':''}</div>`).join('')||'<div class="mut">Nenhum motorista online agora.</div>'}
+  ${andamento.map(f=>`<div>🚚 ${f.coleta||''} → ${f.entrega||''} · <b>${f.etapa?f.etapa.replace(/_/g,' '):f.status}</b> · motorista ${f.motorista_nome||''}</div>`).join('')}</div>`;
+  const desenhar=()=>{if(!window.L)return setTimeout(desenhar,300);
+   const map=L.map('mapaVivo').setView([-2.443,-54.708],13);
+   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+   const pts=[];on.forEach(u=>{if(u.coords){L.marker([u.coords.lat,u.coords.lng]).addTo(map).bindPopup('🟢 '+u.nome);pts.push([u.coords.lat,u.coords.lng])}});
+   andamento.forEach(f=>{if(f.coleta_ponto){L.marker([f.coleta_ponto.lat,f.coleta_ponto.lng]).addTo(map).bindPopup('📍 Coleta');pts.push([f.coleta_ponto.lat,f.coleta_ponto.lng])}
+    if(f.entrega_ponto){L.marker([f.entrega_ponto.lat,f.entrega_ponto.lng]).addTo(map).bindPopup('🏁 Entrega');pts.push([f.entrega_ponto.lat,f.entrega_ponto.lng])}});
+   if(pts.length>1)map.fitBounds(pts,{padding:[30,30]});};
+  desenhar()}
  if(aba==='alertas'){const al=[];
   db.tickets.filter(t=>t.status==='aberto').forEach(t=>al.push('🎧 Chamado aberto: '+t.assunto));
   db.fretes.filter(f=>f.status==='cancelado').forEach(f=>al.push('❌ Frete cancelado: '+(f.coleta||'')+' → '+(f.entrega||'')));
