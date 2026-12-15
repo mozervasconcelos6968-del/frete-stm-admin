@@ -17,6 +17,12 @@ label{display:block;margin:6px 0}</style><link rel="stylesheet" href="https://un
 <p style="text-align:center"><a href="#" onclick="esqueciSenha();return false">Esqueci minha senha</a></p>
 <p class="mut" id="demoHint"></p>
 </div></div>
+<div id="recuperar" style="display:none;max-width:420px;margin:30px auto;padding:16px"><div class="card">
+<h2>Criar nova senha</h2><p class="mut">Você abriu o link do e-mail. Escolha a nova senha do painel.</p>
+<input id="novaSenha" type="password" placeholder="Nova senha (mínimo 6 letras/números)">
+<input id="novaSenhaConf" type="password" placeholder="Confirmar nova senha">
+<button class="btn" style="width:100%" onclick="salvarNovaSenha()">Salvar nova senha</button>
+</div></div>
 <div id="app" style="display:none"><nav id="nav"></nav><main id="main"></main></div>
 <script>
 const $=id=>document.getElementById(id), brl=v=>'R$ '+(+v||0).toFixed(2).replace('.',',');
@@ -35,10 +41,34 @@ async function esqueciSenha(){
  const email=$('email').value.trim().toLowerCase();
  if(!email||!email.includes('@'))return avisoInterno('Digite seu e-mail no campo E-mail e toque de novo em Esqueci minha senha.');
  if(!cfg)return avisoInterno('A recuperação por e-mail entra junto com o servidor. Por enquanto, fale com o administrador.');
- try{let r=await fetch(cfg.url+'/auth/v1/recover',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email})});
+ try{let destino='https://mozervasconcelos6968-del.github.io/frete-stm-admin/';
+  let r=await fetch(cfg.url+'/auth/v1/recover?redirect_to='+encodeURIComponent(destino),{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email})});
   if(!r.ok)throw new Error('não enviou')
   avisoInterno('E-mail enviado! Se este e-mail tiver conta, você recebe um link para criar uma nova senha. Confira também o spam.');
- }catch(e){avisoInterno(e.message)}}
+ }catch(e){avisoInterno('Não enviou o e-mail agora. Confira o e-mail e tente de novo em alguns minutos.')}}
+let tokenRecuperacao=null;
+function tratarRecuperacao(){
+ const h=new URLSearchParams((location.hash||'').replace(/^#/,''));
+ if(h.get('type')==='recovery'&&h.get('access_token')){
+  tokenRecuperacao=h.get('access_token');
+  history.replaceState(null,'',location.pathname+location.search);
+  $('login').style.display='none';$('app').style.display='none';$('recuperar').style.display='block';
+ }else if(h.get('error')||h.get('error_code')){
+  history.replaceState(null,'',location.pathname+location.search);
+  setTimeout(()=>avisoInterno('Este link de senha expirou ou já foi usado. Toque em Esqueci minha senha e peça um link novo.'),300);
+ }}
+async function salvarNovaSenha(){
+ const nova=$('novaSenha').value,conf=$('novaSenhaConf').value;
+ if(!tokenRecuperacao)return avisoInterno('Link de senha inválido. Peça um link novo em Esqueci minha senha.');
+ if(nova.length<6)return avisoInterno('A nova senha precisa de pelo menos 6 letras/números.');
+ if(nova!==conf)return avisoInterno('A confirmação da nova senha não bate.');
+ try{let r=await fetch(cfg.url+'/auth/v1/user',{method:'PUT',headers:{apikey:cfg.key,Authorization:'Bearer '+tokenRecuperacao,'Content-Type':'application/json'},body:JSON.stringify({password:nova})});
+  if(!r.ok)throw new Error('falhou');
+  tokenRecuperacao=null;$('novaSenha').value='';$('novaSenhaConf').value='';
+  $('recuperar').style.display='none';$('login').style.display='block';
+  avisoInterno('Senha trocada! Agora entre com seu e-mail e a nova senha.');
+ }catch(e){avisoInterno('Não salvou a nova senha. O link pode ter expirado: peça um link novo em Esqueci minha senha.')}}
+tratarRecuperacao();
 async function entrar(){
  if(cfg){try{let r=await fetch(cfg.url+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:cfg.key,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('senha').value})});
   let j=await r.json();if(!r.ok)throw new Error('login falhou');
