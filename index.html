@@ -8,7 +8,20 @@ main{padding:0 16px 40px;max-width:1000px;margin:auto}.card{background:#fff;bord
 .btn{background:#F5B700;color:#0A1C56;border:0;border-radius:15px;padding:12px 18px;font-weight:800;cursor:pointer;margin:3px;box-shadow:0 6px 14px rgba(245,183,0,.35)}.ghost{background:#fff;border:1.5px solid #E3E8F2;color:#0A1C56;box-shadow:none}
 input,select,textarea{width:100%;padding:13px;border:1px solid #E3E8F2;border-radius:15px;margin:5px 0;box-sizing:border-box;font:inherit}
 .mut{color:#66708C}.tag{background:#E8EEFF;color:#12297A;border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800}
-label{display:block;margin:6px 0}</style><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body>
+label{display:block;margin:6px 0}
+/* Mapa ao vivo: caminhão + janelinha no estilo do app (nunca balão branco) */
+.cam-mapa{text-align:center;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35));cursor:pointer}
+.cam-mapa .rot{display:inline-block;background:#0A1C56;color:#F5B700;border-radius:999px;padding:1px 8px;font:800 10px 'Plus Jakarta Sans',sans-serif;white-space:nowrap;margin-top:-4px}
+.leaflet-popup-content-wrapper{background:#0A1C56;color:#fff;border-radius:20px;box-shadow:0 14px 34px rgba(10,28,86,.4);border:2px solid #F5B700}
+.leaflet-popup-content{margin:14px 16px;font-family:'Plus Jakarta Sans',system-ui,Arial;line-height:1.45}
+.leaflet-popup-tip{background:#0A1C56;border:2px solid #F5B700}
+.leaflet-popup-close-button{color:#F5B700!important;font-weight:900}
+.mot-pop{display:flex;gap:12px;align-items:center;min-width:230px}
+.mot-pop img{width:72px;height:72px;object-fit:cover;border-radius:16px;border:2px solid #F5B700;background:#12297A}
+.mot-pop .sem-foto{width:72px;height:72px;border-radius:16px;border:2px dashed #F5B700;background:#12297A;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:#F5B700;text-align:center}
+.mot-pop b{font-size:16px}.mot-pop .sub{color:#D6DEFF;font-size:13px}
+.mot-pop .on{color:#7BE3A8;font-weight:800;font-size:12px}
+</style><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script></head><body>
 <header><img src="logo.webp" alt="Frete STM" style="height:54px;border-radius:12px;vertical-align:middle;margin-right:10px"><b>FRETE <span>STM</span> · Painel do Administrador</b><div id="quem" class="mut" style="color:#D6DEFF"></div></header>
 <div id="login" style="max-width:420px;margin:30px auto;padding:16px"><div class="card">
 <h2>Entrar</h2><p class="mut">Administrador e colaboradores entram com o login próprio. Cliente/motorista não têm acesso a este painel.</p>
@@ -159,7 +172,7 @@ function render(){const _vals={},_foco=document.activeElement&&document.activeEl
   <div class="card"><b>Novo colaborador</b><input id="cn" placeholder="Nome"><input id="ce" placeholder="E-mail (login)"><input id="cs" type="password" placeholder="Senha inicial">
   ${[['suporte','Responder suporte/chamados'],['mensagens','Responder mensagens'],['aprovar','Aprovar cadastros (motoristas/clientes)'],['bloquear','Bloquear/desbloquear motoristas e clientes'],['financeiro','Ver financeiro']].map(([k,l])=>`<label><input type="checkbox" id="cp-${k}" style="width:auto"> ${l}</label>`).join('')}
   <button class="btn" onclick="novoColab()">Cadastrar colaborador</button></div>`}
- if(aba==='mapa'){const on=db.users.filter(u=>u.role==='motorista'&&u.online);
+ if(aba==='mapa'){const on=db.users.filter(u=>u.role==='motorista'&&presencaRecenteAdmin(u));
   const andamento=db.fretes.filter(f=>['aceito','coletando','entregando'].includes(f.status));
   M.innerHTML=`<h2>Mapa ao vivo</h2><div class="card"><div id="mapaVivo" style="width:100%;height:420px;border-radius:12px"></div>
   <p class="mut">Motoristas online: <b>${on.length}</b> · Fretes em andamento: <b>${andamento.length}</b> · atualiza sozinho</p>
@@ -168,9 +181,10 @@ function render(){const _vals={},_foco=document.activeElement&&document.activeEl
   const desenhar=()=>{if(!window.L)return setTimeout(desenhar,300);
    const map=L.map('mapaVivo').setView([-2.443,-54.708],13);
    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
-   const pts=[];on.forEach(u=>{if(u.coords){L.marker([u.coords.lat,u.coords.lng]).addTo(map).bindPopup(''+u.nome);pts.push([u.coords.lat,u.coords.lng])}});
-   andamento.forEach(f=>{if(f.coleta_ponto){L.marker([f.coleta_ponto.lat,f.coleta_ponto.lng]).addTo(map).bindPopup('Coleta');pts.push([f.coleta_ponto.lat,f.coleta_ponto.lng])}
-    if(f.entrega_ponto){L.marker([f.entrega_ponto.lat,f.entrega_ponto.lng]).addTo(map).bindPopup('Entrega');pts.push([f.entrega_ponto.lat,f.entrega_ponto.lng])}});
+   const pts=[];on.forEach(u=>{if(u.coords&&u.coords.lat!=null){const icone=L.divIcon({className:'',html:'<div class="cam-mapa">'+caminhaoSvgAdmin(u.veiculo)+'<br><span class="rot">'+escAdmin((u.nome||'Motorista').split(' ')[0])+'</span></div>',iconSize:[64,52],iconAnchor:[32,40]});
+    const mk=L.marker([u.coords.lat,u.coords.lng],{icon:icone}).addTo(map);mk.on('click',()=>abrirMotoristaMapa(u,mk));pts.push([u.coords.lat,u.coords.lng])}});
+   andamento.forEach(f=>{if(f.coleta_ponto){L.marker([f.coleta_ponto.lat,f.coleta_ponto.lng]).addTo(map).bindPopup('<b>Coleta</b>');pts.push([f.coleta_ponto.lat,f.coleta_ponto.lng])}
+    if(f.entrega_ponto){L.marker([f.entrega_ponto.lat,f.entrega_ponto.lng]).addTo(map).bindPopup('<b>Entrega</b>');pts.push([f.entrega_ponto.lat,f.entrega_ponto.lng])}});
    if(pts.length>1)map.fitBounds(pts,{padding:[30,30]});};
   desenhar()}
  if(aba==='alertas'){const al=[];
@@ -271,6 +285,34 @@ async function urlFoto(path){
   body:JSON.stringify({expiresIn:3600})});
  let j=await r.json().catch(()=>null);
  return (r.ok&&j&&j.signedURL)?cfg.url+'/storage/v1'+j.signedURL:null}
+
+// Caminhão do mapa ao vivo (mesmo desenho do aplicativo) + presença recente:
+// fechou o app/offline, o sinal para e o caminhão some em até 2 minutos.
+function caminhaoSvgAdmin(veiculo){const v=String(veiculo||'').toLowerCase();
+ const extra=v.includes('refrigerado')?'<text x="30" y="24" font-size="13" font-weight="900" fill="#111">\u2744</text>'
+  :v.includes('munck')?'<path d="M34 8 L52 26" stroke="#111" stroke-width="4" stroke-linecap="round"/><path d="M52 26 L52 34" stroke="#111" stroke-width="2"/><rect x="46" y="34" width="12" height="7" fill="#FFD400" stroke="#111"/>'
+  :(v.includes('van')||v.includes('fiorino')||v.includes('furg'))?'<rect x="12" y="15" width="13" height="9" fill="#BFE3F2" stroke="#111"/><rect x="29" y="15" width="13" height="9" fill="#BFE3F2" stroke="#111"/>':'';
+ return '<svg width="52" height="32" viewBox="0 0 86 52" xmlns="http://www.w3.org/2000/svg">'
+ +'<rect x="4" y="10" width="50" height="28" rx="4" fill="#fff" stroke="#111" stroke-width="2.5"/>'
+ +'<rect x="4" y="31" width="50" height="7" fill="#FFD400"/>'
+ +'<text x="29" y="26" text-anchor="middle" font-family="sans-serif" font-size="8.5" font-weight="900" fill="#111">FRETE STM</text>'+extra
+ +'<path d="M54 38 L54 20 L66 20 L78 30 L78 38 Z" fill="#FFD400" stroke="#111" stroke-width="2.5"/>'
+ +'<path d="M58 23 L65 23 L73 30 L58 30 Z" fill="#BFE3F2" stroke="#111"/>'
+ +'<circle cx="20" cy="42" r="6" fill="#111"/><circle cx="20" cy="42" r="2.6" fill="#fff"/>'
+ +'<circle cx="66" cy="42" r="6" fill="#111"/><circle cx="66" cy="42" r="2.6" fill="#fff"/></svg>'}
+function presencaRecenteAdmin(u){if(!u||!u.online)return false;
+ const em=u.presenca_em||(u.coords&&u.coords.em);const t=em?new Date(em).getTime():0;
+ return !!t&&Date.now()-t<=120000}
+function escAdmin(t){return String(t||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function abrirMotoristaMapa(u,marker){
+ const hora=u.coords&&u.coords.em?new Date(u.coords.em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'';
+ const dados='<div><b>'+escAdmin(u.nome||'Motorista')+'</b><div class="on">\u25CF Online agora</div>'
+  +'<div class="sub">'+escAdmin(u.veiculo||'')+(u.modelo_veiculo?' \u00B7 '+escAdmin(u.modelo_veiculo):'')+(u.placa?' \u00B7 placa '+escAdmin(u.placa):'')+'</div>'
+  +(u.telefone?'<div class="sub">'+escAdmin(u.telefone)+'</div>':'')
+  +(hora?'<div class="sub">Posi\u00E7\u00E3o \u00E0s '+hora+(u.voltando?' \u00B7 voltando':'')+'</div>':'')+'</div>';
+ marker.bindPopup('<div class="mot-pop"><div class="sem-foto">Sem foto</div>'+dados+'</div>').openPopup();
+ const url=await urlFoto(u.selfie_url||u.selfie).catch(()=>null);
+ if(url)marker.setPopupContent('<div class="mot-pop"><img src="'+url+'" alt="Foto do motorista">'+dados+'</div>')}
 async function verDocumentos(id){
  let u=db.users.find(x=>x.id===id);if(!u)return;
  let ov=document.createElement('div');
